@@ -701,12 +701,14 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         }
 
         const DIAG_ATTRS: &[Symbol] =
-            &[sym::on_unimplemented, sym::do_not_recommend, sym::on_const];
+            &[sym::on_unimplemented, sym::do_not_recommend, sym::on_const, sym::on_unknown_item];
 
         if res == Res::NonMacroAttr(NonMacroAttrKind::Tool)
             && let [namespace, attribute, ..] = &*path.segments
             && namespace.ident.name == sym::diagnostic
-            && !DIAG_ATTRS.contains(&attribute.ident.name)
+            && (!DIAG_ATTRS.contains(&attribute.ident.name)
+                || (attribute.ident.name == sym::on_unknown_item
+                    && !self.tcx.features().diagnostic_on_unknown_item()))
         {
             let span = attribute.span();
 
