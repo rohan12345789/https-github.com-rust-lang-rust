@@ -1375,6 +1375,9 @@ pub enum AttributeKind {
     /// Represents `#[rustc_outlives]`
     RustcOutlives,
 
+    /// Represents `#[rustc_panic_entrypoint]`
+    RustcPanicEntrypoint,
+
     /// Represents `#[rustc_paren_sugar]`.
     RustcParenSugar(Span),
 
