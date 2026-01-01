@@ -40,6 +40,7 @@ use crate::attributes::must_use::*;
 use crate::attributes::no_implicit_prelude::*;
 use crate::attributes::no_link::*;
 use crate::attributes::non_exhaustive::*;
+use crate::attributes::on_move::*;
 use crate::attributes::path::PathParser as PathAttributeParser;
 use crate::attributes::pin_v2::*;
 use crate::attributes::proc_macro_attrs::*;
@@ -192,6 +193,7 @@ attribute_parsers!(
         Single<MustUseParser>,
         Single<ObjcClassParser>,
         Single<ObjcSelectorParser>,
+        Single<OnMoveParser>,
         Single<OptimizeParser>,
         Single<PatchableFunctionEntryParser>,
         Single<PathAttributeParser>,
