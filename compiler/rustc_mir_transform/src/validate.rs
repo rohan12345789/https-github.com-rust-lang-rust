@@ -571,7 +571,7 @@ struct TypeChecker<'a, 'tcx> {
 }
 
 impl<'a, 'tcx> TypeChecker<'a, 'tcx> {
-    fn fail(&mut self, _location: Location, _msg: impl Into<String>) {
+    fn fail(&mut self, location: Location, msg: impl Into<String>) {
         self.failures.push((location, msg.into()));
     }
 
