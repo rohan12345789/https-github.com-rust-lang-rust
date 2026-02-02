@@ -1,8 +1,6 @@
 #![feature(reborrow)]
-use std::ops::{Reborrow};
-use std::marker::PhantomData;
+use std::marker::{Reborrow, PhantomData};
 
-#[derive(Debug)]
 struct CustomMarker<'a>(PhantomData<&'a ()>);
 impl<'a> Reborrow for CustomMarker<'a> {}
 
@@ -15,4 +13,5 @@ fn main() {
     let _ = method(a);
     let b = method(a);
     let _ = (a, b);
+    //~^ ERROR: cannot move out of `a` because it is borrowed
 }

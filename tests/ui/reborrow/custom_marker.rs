@@ -1,8 +1,8 @@
-#![feature(reborrow)]
-use std::ops::{Reborrow};
-use std::marker::PhantomData;
+//@ run-pass
 
-#[derive(Debug)]
+#![feature(reborrow)]
+use std::marker::{Reborrow, PhantomData};
+
 struct CustomMarker<'a>(PhantomData<&'a ()>);
 impl<'a> Reborrow for CustomMarker<'a> {}
 

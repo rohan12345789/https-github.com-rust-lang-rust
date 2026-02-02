@@ -1,8 +1,8 @@
-#![feature(reborrow)]
-use std::ops::{CoerceShared, Reborrow};
-use std::marker::PhantomData;
+//@ run-pass
 
-#[derive(Debug)]
+#![feature(reborrow)]
+use std::marker::{CoerceShared, PhantomData, Reborrow};
+
 struct CustomMarker<'a>(PhantomData<&'a ()>);
 impl<'a> Reborrow for CustomMarker<'a> {}
 #[derive(Debug, Clone, Copy)]

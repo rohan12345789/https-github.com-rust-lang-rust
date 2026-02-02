@@ -1,8 +1,6 @@
 #![feature(reborrow)]
-use std::ops::{Reborrow};
-use std::marker::PhantomData;
+use std::marker::{Reborrow, PhantomData};
 
-#[derive(Debug)]
 struct CustomMarker<'a>(PhantomData<&'a ()>);
 impl<'a> Reborrow for CustomMarker<'a> {}
 
@@ -14,5 +12,6 @@ fn main() {
     let a = CustomMarker(PhantomData);
     let b = method(a);
     let c = method(a);
+    //~^ ERROR: cannot borrow `a` as mutable more than once at a time
     let _ = (b, c);
 }

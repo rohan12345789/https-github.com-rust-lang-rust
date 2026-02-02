@@ -1,6 +1,9 @@
-#![feature(reborrow)]
-use std::ops::{CoerceShared, Reborrow};
+//@ run-pass
 
+#![feature(reborrow)]
+use std::marker::{CoerceShared, Reborrow};
+
+#[allow(unused)]
 struct CustomMut<'a, T>(&'a mut T);
 impl<'a, T> Reborrow for CustomMut<'a, T> {}
 impl<'a, T> CoerceShared<CustomRef<'a, T>> for CustomMut<'a, T> {}
