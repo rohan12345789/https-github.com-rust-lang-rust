@@ -720,6 +720,25 @@ pub fn try_evaluate_const<'tcx>(
                 }
             };
 
+            if tcx.is_type_const(uv.def) {
+                match ty::Instance::try_resolve(tcx, typing_env, uv.def, args) {
+                    Ok(Some(instance)) => {
+                        let ct =
+                            tcx.const_of_item(instance.def_id()).instantiate(tcx, instance.args);
+                        return try_evaluate_const(infcx, ct, param_env);
+                    }
+                    Ok(None) => return Err(EvaluateConstErr::HasGenericsOrInfers),
+                    Err(err) => {
+                        return Err(EvaluateConstErr::EvaluationFailure(
+                            rustc_middle::mir::interpret::ReportedErrorInfo::non_const_eval_error(
+                                err,
+                            )
+                            .into(),
+                        ));
+                    }
+                }
+            }
+
             let uv = ty::UnevaluatedConst::new(uv.def, args);
             let erased_uv = tcx.erase_and_anonymize_regions(uv);
 
