@@ -10,6 +10,7 @@ use rustc_graphviz as dot;
 use rustc_middle::ty::UniverseIndex;
 
 use super::*;
+use crate::consumers::OutlivesConstraint;
 
 fn render_outlives_constraint(constraint: &OutlivesConstraint<'_>) -> String {
     if let ConstraintCategory::OutlivesUnnameablePlaceholder(unnameable) = constraint.category {

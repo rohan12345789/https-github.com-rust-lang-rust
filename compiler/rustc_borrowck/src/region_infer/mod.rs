@@ -8,25 +8,19 @@ use rustc_infer::infer::outlives::test_type_match;
 use rustc_infer::infer::region_constraints::{GenericKind, VerifyBound, VerifyIfEq};
 use rustc_infer::infer::{InferCtxt, NllRegionVariableOrigin};
 use rustc_middle::bug;
-use rustc_middle::mir::{
-    AnnotationSource, BasicBlock, Body, ConstraintCategory, Local, Location, ReturnConstraint,
-    TerminatorKind,
-};
-use rustc_middle::traits::{ObligationCause, ObligationCauseCode};
+use rustc_middle::mir::{BasicBlock, Body, ConstraintCategory, Local, Location, TerminatorKind};
 use rustc_middle::ty::{self, RegionVid, Ty, TyCtxt, TypeFoldable, UniverseIndex, fold_regions};
 use rustc_mir_dataflow::points::DenseLocationMap;
-use rustc_span::hygiene::DesugaringKind;
-use rustc_span::{DUMMY_SP, Span};
-use tracing::{Level, debug, enabled, instrument, trace};
+use rustc_span::Span;
+use tracing::{Level, debug, enabled, instrument};
 
-use crate::constraints::graph::NormalConstraintGraph;
-use crate::constraints::{ConstraintSccIndex, OutlivesConstraint, OutlivesConstraintSet};
+use crate::constraints::{ConstraintSccIndex, OutlivesConstraintSet};
 use crate::diagnostics::{RegionErrorKind, RegionErrors};
 use crate::handle_placeholders::{RegionDefinitions, RegionTracker};
 use crate::polonius::legacy::PoloniusOutput;
 use crate::region_infer::universal_regions::UniversalRegionChecker;
 use crate::region_infer::values::{
-    LivenessValues, PlaceholderIndices, RegionElement, RegionValues, ToElementIndex,
+    LivenessValues, PlaceholderIndices, RegionValues, ToElementIndex,
 };
 use crate::type_check::Locations;
 use crate::type_check::free_region_relations::UniversalRegionRelations;
@@ -341,7 +335,7 @@ impl<'tcx> InferredRegions<'tcx> {
         infcx: &InferCtxt<'tcx>,
         mut propagated_outlives_requirements: Option<&mut Vec<ClosureOutlivesRequirement<'tcx>>>,
         errors_buffer: &mut RegionErrors<'tcx>,
-        type_tests: Vec<TypeTest<'tcx>>,
+        type_tests: &[TypeTest<'tcx>],
     ) {
         let tcx = infcx.tcx;
 
@@ -571,7 +565,7 @@ pub(crate) struct RegionInferenceContext<'a, 'tcx> {
     scc_annotations: IndexVec<ConstraintSccIndex, RegionTracker>,
 
     /// Type constraints that we check after solving.
-    type_tests: Vec<TypeTest<'tcx>>,
+    type_tests: &'a [TypeTest<'tcx>],
 
     /// Information about how the universally quantified regions in
     /// scope on this function relate to one another.
@@ -736,7 +730,7 @@ impl<'a, 'tcx> RegionInferenceContext<'a, 'tcx> {
         definitions: &'a RegionDefinitions<'tcx>,
         scc_annotations: IndexVec<ConstraintSccIndex, RegionTracker>,
         outlives_constraints: &'a OutlivesConstraintSet<'tcx>,
-        type_tests: Vec<TypeTest<'tcx>>,
+        type_tests: &'a [TypeTest<'tcx>],
         liveness_constraints: &'a mut LivenessValues,
         universal_region_relations: Rc<Frozen<UniversalRegionRelations<'tcx>>>,
     ) -> Self {

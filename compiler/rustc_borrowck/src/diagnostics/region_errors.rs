@@ -159,7 +159,7 @@ impl<'infcx, 'tcx> MirBorrowckCtxt<'_, 'infcx, 'tcx> {
         } else {
             // We just want something nameable, even if it's not
             // actually an upper bound.
-            let upper_bound = self.approx_universal_upper_bound(r);
+            let upper_bound = self.scc_values.approx_universal_upper_bound(r, self.definitions);
 
             if self.scc_values.upper_bound_in_region_scc(r, upper_bound) {
                 self.to_error_region_vid(upper_bound)

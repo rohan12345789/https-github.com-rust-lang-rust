@@ -8,8 +8,8 @@ use std::io::{self, Write};
 use rustc_infer::infer::NllRegionVariableOrigin;
 use rustc_middle::ty::{RegionVid, TyCtxt};
 
-use super::OutlivesConstraint;
 use crate::constraints::OutlivesConstraintSet;
+use crate::consumers::OutlivesConstraint;
 use crate::handle_placeholders::RegionDefinitions;
 use crate::region_infer::InferredRegions;
 use crate::region_infer::values::LivenessValues;

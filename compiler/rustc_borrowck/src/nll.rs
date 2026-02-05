@@ -99,23 +99,17 @@ pub(crate) fn compute_closure_requirements_modulo_opaques<'tcx>(
     universal_region_relations: Rc<Frozen<UniversalRegionRelations<'tcx>>>,
     constraints: &MirTypeckRegionConstraints<'tcx>,
 ) -> Option<ClosureRegionRequirements<'tcx>> {
-    // FIXME(amandasystems) FIX THIS!!!!!
-    // FIXME(#146079): we shouldn't have to clone all this stuff here.
-    // Computing the region graph should take at least some of it by reference/`Rc`.
-    let LoweredConstraints {
-        constraint_sccs,
-        definitions,
-        scc_annotations,
-        outlives_constraints,
-        type_tests,
-        mut liveness_constraints,
-        universe_causes: _,
-        placeholder_indices,
-    } = compute_sccs_applying_placeholder_outlives_constraints(
-        constraints.clone(),
-        &universal_region_relations,
-        infcx,
-    );
+    // These clones can more or less be avoided,
+    // since they are probably idempotent.
+    let mut liveness_constraints = constraints.liveness_constraints.clone();
+    let mut outlives_constraints = constraints.outlives_constraints.clone();
+    let LoweredConstraints { constraint_sccs, definitions, scc_annotations } =
+        compute_sccs_applying_placeholder_outlives_constraints(
+            &mut liveness_constraints,
+            &mut outlives_constraints,
+            &universal_region_relations,
+            infcx,
+        );
 
     let regioncx = region_infer::RegionInferenceContext::new(
         &infcx,
@@ -123,13 +117,13 @@ pub(crate) fn compute_closure_requirements_modulo_opaques<'tcx>(
         &definitions,
         scc_annotations,
         &outlives_constraints,
-        type_tests,
+        &constraints.type_tests,
         &mut liveness_constraints,
         universal_region_relations,
     );
 
     let (closure_region_requirements, _nll_errors, _scc_values) =
-        regioncx.solve(infcx, body, None, location_map, placeholder_indices);
+        regioncx.solve(infcx, body, None, location_map, constraints.placeholder_indices.clone());
     closure_region_requirements
 }
 
@@ -152,11 +146,23 @@ pub(crate) fn compute_regions<'tcx>(
     let polonius_output = root_cx.consumer.as_ref().map_or(false, |c| c.polonius_output())
         || infcx.tcx.sess.opts.unstable_opts.polonius.is_legacy_enabled();
 
+    let MirTypeckRegionConstraints {
+        placeholder_indices,
+        placeholder_index_to_region: _,
+        mut liveness_constraints,
+        mut outlives_constraints,
+        universe_causes,
+        type_tests,
+    } = constraints;
+
     let lowered_constraints = compute_sccs_applying_placeholder_outlives_constraints(
-        constraints,
+        &mut liveness_constraints,
+        &mut outlives_constraints,
         &universal_region_relations,
         infcx,
     );
+
+    let outlives_constraints = Frozen::freeze(outlives_constraints);
 
     // If requested, emit legacy polonius facts.
     polonius::legacy::emit_facts(
@@ -167,19 +173,10 @@ pub(crate) fn compute_regions<'tcx>(
         borrow_set,
         move_data,
         &universal_region_relations,
-        &lowered_constraints,
+        &outlives_constraints,
     );
 
-    let LoweredConstraints {
-        constraint_sccs,
-        definitions,
-        scc_annotations,
-        outlives_constraints,
-        type_tests,
-        mut liveness_constraints,
-        universe_causes,
-        placeholder_indices,
-    } = lowered_constraints;
+    let LoweredConstraints { constraint_sccs, definitions, scc_annotations } = lowered_constraints;
 
     let mut regioncx = RegionInferenceContext::new(
         &infcx,
@@ -187,7 +184,7 @@ pub(crate) fn compute_regions<'tcx>(
         &definitions,
         scc_annotations,
         &outlives_constraints,
-        type_tests,
+        &type_tests,
         &mut liveness_constraints,
         universal_region_relations,
     );
