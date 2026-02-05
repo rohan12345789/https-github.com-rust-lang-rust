@@ -825,8 +825,18 @@ impl<'a, 'tcx> TypeErrCtxt<'a, 'tcx> {
             })) = self.tcx.hir_get_if_local(def_id)
             && obligation.cause.span.contains(*arg_span)
         {
+            let sm = self.tcx.sess.source_map();
+            let removal_span = if let Ok(snippet) =
+                sm.span_to_snippet(arg_span.with_hi(arg_span.hi() + rustc_span::BytePos(1)))
+                && snippet.ends_with(' ')
+            {
+                // There's a space after `||`, include it in the removal
+                arg_span.with_hi(arg_span.hi() + rustc_span::BytePos(1))
+            } else {
+                *arg_span
+            };
             err.span_suggestion_verbose(
-                arg_span.with_hi(arg_span.hi() + rustc_span::BytePos(1)),
+                removal_span,
                 "use `async {}` instead of `async || {}` to introduce an async block",
                 "",
                 Applicability::MachineApplicable,
