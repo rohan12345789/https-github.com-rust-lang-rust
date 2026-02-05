@@ -4,7 +4,7 @@ use rustc_mir_dataflow::points::PointIndex;
 
 use super::{LiveLoans, LocalizedOutlivesConstraintSet};
 use crate::BorrowSet;
-use crate::constraints::OutlivesConstraint;
+use crate::constraints::{OutlivesConstraint, OutlivesConstraintSet};
 use crate::region_infer::values::LivenessValues;
 use crate::type_check::Locations;
 
@@ -14,7 +14,7 @@ use crate::type_check::Locations;
 /// - with the constraints that hold at all points (the logical edges).
 pub(super) fn compute_loan_liveness<'tcx>(
     liveness: &LivenessValues,
-    outlives_constraints: impl Iterator<Item = OutlivesConstraint<'tcx>>,
+    outlives_constraints: &OutlivesConstraintSet<'tcx>,
     borrow_set: &BorrowSet<'tcx>,
     localized_outlives_constraints: &LocalizedOutlivesConstraintSet,
 ) -> LiveLoans {
@@ -22,8 +22,11 @@ pub(super) fn compute_loan_liveness<'tcx>(
 
     // Create the full graph with the physical edges we've localized earlier, and the logical edges
     // of constraints that hold at all points.
-    let logical_constraints =
-        outlives_constraints.filter(|c| matches!(c.locations, Locations::All(_)));
+    let logical_constraints = outlives_constraints
+        .outlives()
+        .iter()
+        .filter(|c| matches!(c.locations, Locations::All(_)))
+        .cloned();
     let graph = LocalizedConstraintGraph::new(&localized_outlives_constraints, logical_constraints);
     let mut visited = FxHashSet::default();
     let mut stack = Vec::new();

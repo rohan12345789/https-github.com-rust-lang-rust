@@ -238,21 +238,18 @@ impl<'infcx, 'tcx> MirBorrowckCtxt<'_, 'infcx, 'tcx> {
                     .rfind(|bgp| tcx.local_def_id_to_hir_id(bgp.def_id) == gat_hir_id)
                     .is_some()
                 {
-                    for bound in *bounds {
-                        hrtb_bounds.push(bound);
-                    }
+                    hrtb_bounds.extend(bounds.iter());
                 } else {
-                    for bound in *bounds {
-                        if let Trait(trait_bound) = bound {
-                            if trait_bound
+                    for bound in bounds.iter() {
+                        if let Trait(trait_bound) = bound
+                            && trait_bound
                                 .bound_generic_params
                                 .iter()
                                 .rfind(|bgp| tcx.local_def_id_to_hir_id(bgp.def_id) == gat_hir_id)
                                 .is_some()
-                            {
-                                hrtb_bounds.push(bound);
-                                return;
-                            }
+                        {
+                            hrtb_bounds.push(bound);
+                            return;
                         }
                     }
                 }

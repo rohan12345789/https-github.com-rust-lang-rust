@@ -21,6 +21,7 @@ use std::ops::{ControlFlow, Deref};
 use std::rc::Rc;
 
 use borrow_set::LocalsStateAtExit;
+use either::Either;
 use polonius_engine::AllFacts;
 use root_cx::BorrowCheckRootCtxt;
 use rustc_abi::FieldIdx;
@@ -73,7 +74,7 @@ use crate::polonius::{PoloniusContext, PoloniusDiagnosticsContext};
 use crate::prefixes::PrefixSet;
 use crate::region_infer::opaque_types::DeferredOpaqueTypeError;
 use crate::region_infer::values::LivenessValues;
-use crate::region_infer::{InferredRegions, RegionDefinition, RegionInferenceContext};
+use crate::region_infer::{InferredRegions, RegionDefinition};
 use crate::renumber::RegionCtxt;
 use crate::session_diagnostics::VarNeedNotMut;
 use crate::type_check::free_region_relations::UniversalRegionRelations;
@@ -297,7 +298,7 @@ struct CollectRegionConstraintsResult<'tcx> {
     borrow_set: BorrowSet<'tcx>,
     location_table: PoloniusLocationTable,
     location_map: Rc<DenseLocationMap>,
-    universal_region_relations: Frozen<UniversalRegionRelations<'tcx>>,
+    universal_region_relations: Rc<Frozen<UniversalRegionRelations<'tcx>>>,
     region_bound_pairs: Frozen<RegionBoundPairs<'tcx>>,
     known_type_outlives_obligations: Frozen<Vec<ty::PolyTypeOutlivesPredicate<'tcx>>>,
     constraints: MirTypeckRegionConstraints<'tcx>,
@@ -376,7 +377,7 @@ fn borrowck_collect_region_constraints<'tcx>(
         borrow_set,
         location_table,
         location_map,
-        universal_region_relations,
+        universal_region_relations: Rc::new(universal_region_relations),
         region_bound_pairs,
         known_type_outlives_obligations,
         constraints,
@@ -416,6 +417,8 @@ fn borrowck_check_region_constraints<'tcx>(
     let body = &body_owned;
     let def = body.source.def_id().expect_local();
 
+    let universal_region_relations = Rc::new(universal_region_relations);
+
     // Compute non-lexical lifetimes using the constraints computed
     // by typechecking the MIR body.
     let nll::NllOutput {
@@ -436,8 +439,8 @@ fn borrowck_check_region_constraints<'tcx>(
         &location_table,
         &move_data,
         &borrow_set,
-        location_map,
-        &universal_region_relations,
+        location_map.clone(),
+        Rc::clone(&universal_region_relations),
         constraints,
         polonius_facts,
         polonius_context,
@@ -574,8 +577,18 @@ fn borrowck_check_region_constraints<'tcx>(
         mbcx.report_region_errors(nll_errors);
     }
 
-    let flow_results =
-        get_flow_results(tcx, body, &move_data, &borrow_set, &liveness_constraints, &scc_values);
+    let flow_results = get_flow_results(
+        tcx,
+        body,
+        &move_data,
+        &borrow_set,
+        if let Some(polonius_results) = polonius_diagnostics.as_ref() {
+            either::Right(polonius_results)
+        } else {
+            either::Left(&scc_values)
+        },
+        &location_map,
+    );
     visit_results(
         body,
         traversal::reverse_postorder(body).map(|(bb, _)| bb),
@@ -639,12 +652,13 @@ fn get_flow_results<'a, 'tcx>(
     body: &'a Body<'tcx>,
     move_data: &'a MoveData<'tcx>,
     borrow_set: &'a BorrowSet<'tcx>,
-    liveness_values: &'a LivenessValues,
-    scc_values: &InferredRegions<'tcx>,
+    inference_results: Either<&'a InferredRegions<'tcx>, &'a PoloniusDiagnosticsContext>,
+    location_map: &'a DenseLocationMap,
 ) -> Results<'tcx, Borrowck<'a, 'tcx>> {
+    let _ = inference_results;
     // We compute these three analyses individually, but them combine them into
     // a single results so that `mbcx` can visit them all together.
-    let borrows = Borrows::new(tcx, body, liveness_values, scc_values, borrow_set)
+    let borrows = Borrows::new(tcx, body, inference_results, location_map, borrow_set)
         .iterate_to_fixpoint(tcx, body, Some("borrowck"));
     let uninits = MaybeUninitializedPlaces::new(tcx, body, move_data).iterate_to_fixpoint(
         tcx,

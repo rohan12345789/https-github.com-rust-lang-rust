@@ -41,6 +41,8 @@ impl<'d, 'tcx, A: scc::Annotation> SccAnnotations<'d, 'tcx, A> {
     }
 }
 
+pub(crate) type RegionDefinitions<'tcx> = IndexVec<RegionVid, RegionDefinition<'tcx>>;
+
 /// A Visitor for SCC annotation construction.
 pub(crate) struct SccAnnotations<'d, 'tcx, A: scc::Annotation> {
     pub(crate) scc_to_annotation: IndexVec<ConstraintSccIndex, A>,
@@ -174,7 +176,8 @@ impl scc::Annotation for RegionTracker {
 pub(super) fn region_definitions<'tcx>(
     infcx: &BorrowckInferCtxt<'tcx>,
     universal_regions: &UniversalRegions<'tcx>,
-) -> (Frozen<IndexVec<RegionVid, RegionDefinition<'tcx>>>, bool) {
+    liveness_constraints: &mut LivenessValues,
+) -> (Frozen<RegionDefinitions<'tcx>>, bool) {
     let var_infos = infcx.get_region_var_infos();
     // Create a RegionDefinition for each inference variable. This happens here because
     // it allows us to sneak in a cheap check for placeholders. Otherwise, its proper home
@@ -182,18 +185,22 @@ pub(super) fn region_definitions<'tcx>(
     let mut definitions = IndexVec::with_capacity(var_infos.len());
     let mut has_placeholders = false;
 
-    for info in var_infos.iter() {
+    for (rvid, info) in var_infos.iter_enumerated() {
         let origin = match info.origin {
             RegionVariableOrigin::Nll(origin) => origin,
             _ => NllRegionVariableOrigin::Existential { name: None },
         };
+
+        if let NllRegionVariableOrigin::FreeRegion = origin {
+            // Add all nodes in the CFG to liveness constraints for free regions
+            liveness_constraints.add_all_points(rvid);
+        }
 
         let definition = RegionDefinition { origin, universe: info.universe, external_name: None };
 
         has_placeholders |= matches!(origin, NllRegionVariableOrigin::Placeholder(_));
         definitions.push(definition);
     }
-
     // Add external names from universal regions in fun function definitions.
     // FIXME: this two-step method is annoying, but I don't know how to avoid it.
     for (external_name, variable) in universal_regions.named_universal_regions_iter() {
@@ -237,16 +244,18 @@ pub(crate) fn compute_sccs_applying_placeholder_outlives_constraints<'tcx>(
     infcx: &BorrowckInferCtxt<'tcx>,
 ) -> LoweredConstraints<'tcx> {
     let universal_regions = &universal_region_relations.universal_regions;
-    let (definitions, has_placeholders) = region_definitions(infcx, universal_regions);
 
     let MirTypeckRegionConstraints {
         placeholder_indices,
         placeholder_index_to_region: _,
-        liveness_constraints,
+        mut liveness_constraints,
         mut outlives_constraints,
         universe_causes,
         type_tests,
     } = constraints;
+
+    let (definitions, has_placeholders) =
+        region_definitions(infcx, universal_regions, &mut liveness_constraints);
 
     let fr_static = universal_regions.fr_static;
     let compute_sccs =

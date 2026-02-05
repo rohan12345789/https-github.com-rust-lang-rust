@@ -5,14 +5,14 @@
 
 use std::io::{self, Write};
 
-use rustc_index::IndexVec;
 use rustc_infer::infer::NllRegionVariableOrigin;
 use rustc_middle::ty::{RegionVid, TyCtxt};
 
 use super::OutlivesConstraint;
 use crate::constraints::OutlivesConstraintSet;
+use crate::handle_placeholders::RegionDefinitions;
+use crate::region_infer::InferredRegions;
 use crate::region_infer::values::LivenessValues;
-use crate::region_infer::{InferredRegions, RegionDefinition};
 use crate::type_check::Locations;
 use crate::type_check::free_region_relations::UniversalRegionRelations;
 use crate::universal_regions::UniversalRegions;
@@ -24,7 +24,7 @@ const REGION_WIDTH: usize = 8;
 
 pub(crate) struct MirDumper<'a, 'tcx> {
     pub(crate) tcx: TyCtxt<'tcx>,
-    pub(crate) definitions: &'a IndexVec<RegionVid, RegionDefinition<'tcx>>,
+    pub(crate) definitions: &'a RegionDefinitions<'tcx>,
     pub(crate) universal_region_relations: &'a UniversalRegionRelations<'tcx>,
     pub(crate) outlives_constraints: &'a OutlivesConstraintSet<'tcx>,
     pub(crate) liveness_constraints: &'a LivenessValues,
