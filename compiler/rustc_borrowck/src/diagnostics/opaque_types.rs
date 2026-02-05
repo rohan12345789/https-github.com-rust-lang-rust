@@ -42,12 +42,9 @@ impl<'infcx, 'tcx> MirBorrowckCtxt<'_, 'infcx, 'tcx> {
                     hidden_type,
                     member_region,
                 } => {
-                    let named_ty =
-                        self.name_regions_for_member_constraint(infcx.tcx, hidden_type.ty);
-                    let named_key =
-                        self.name_regions_for_member_constraint(infcx.tcx, opaque_type_key);
-                    let named_region =
-                        self.name_regions_for_member_constraint(infcx.tcx, member_region);
+                    let named_ty = self.name_regions_for_member_constraint(hidden_type.ty);
+                    let named_key = self.name_regions_for_member_constraint(opaque_type_key);
+                    let named_region = self.name_regions_for_member_constraint(member_region);
                     let diag = unexpected_hidden_region_diagnostic(
                         infcx,
                         self.mir_def_id(),
