@@ -66,7 +66,6 @@ impl<I: Iterator, A: Allocator> Drop for Splice<'_, I, A> {
 
         unsafe {
             let tail_len = self.drain.tail_len; // #elements behind the drain
-
             if tail_len == 0 {
                 self.drain.deque.as_mut().extend(self.replace_with.by_ref());
                 return;
@@ -138,8 +137,24 @@ impl<T, A: Allocator> Drain<'_, T, A> {
     /// self.deque must be valid.
     unsafe fn move_tail(&mut self, additional: usize) {
         let deque = unsafe { self.deque.as_mut() };
-        let tail_start = deque.len + self.drain_len;
-        deque.buf.reserve(tail_start + self.tail_len, additional);
+
+        // Drain::new modifies the deque's len directly with the
+        // start bound of the range passed into VecDeque::splice.
+        // This causes an issue with VecDeque::reserve because it
+        // depends on what its current `len` value is, and on reserving
+        // more space, it updates the `head` of the VecDeque, which is
+        // important to capture the physical index correctly. Therefore,
+        // we reserve additional space (if necessary) based on the actual
+        // `len` of the VecDeque and reassign VecDeque's len back to
+        // drain_start for the Drain struct to fill the gap on drop.
+
+        let drain_start = deque.len;
+        let tail_start = drain_start + self.drain_len;
+        // Actual VecDeque's len = drain_start + tail_len + drain_len (remaining)
+        deque.len += self.tail_len + self.remaining;
+        if deque.len + additional > deque.capacity() {
+            deque.reserve(additional);
+        }
 
         let new_tail_start = tail_start + additional;
         unsafe {
@@ -149,6 +164,8 @@ impl<T, A: Allocator> Drain<'_, T, A> {
                 self.tail_len,
             );
         }
+
+        deque.len = drain_start;
         self.drain_len += additional;
     }
 }
