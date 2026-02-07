@@ -64,8 +64,9 @@ pub(crate) use self::dump::dump_polonius_mir;
 use self::liveness_constraints::create_liveness_constraints;
 use self::loan_liveness::compute_loan_liveness;
 use self::typeck_constraints::convert_typeck_constraints;
+use crate::BorrowSet;
 use crate::dataflow::BorrowIndex;
-use crate::{BorrowSet, RegionInferenceContext};
+use crate::region_infer::RegionInferenceContext;
 
 pub(crate) type LiveLoans = SparseBitMatrix<PointIndex, BorrowIndex>;
 
@@ -97,12 +98,14 @@ pub(crate) struct PoloniusContext {
 
 /// This struct holds the data needed by the borrowck error computation and diagnostics. Its data is
 /// computed from the [PoloniusContext] when computing NLL regions.
-pub(crate) struct PoloniusDiagnosticsContext {
+pub struct PoloniusDiagnosticsContext {
     /// The localized outlives constraints that were computed in the main analysis.
     localized_outlives_constraints: LocalizedOutlivesConstraintSet,
 
     /// The liveness data computed during MIR typeck: [PoloniusLivenessContext::boring_nll_locals].
     pub(crate) boring_nll_locals: FxHashSet<Local>,
+
+    pub(crate) live_loans: LiveLoans,
 }
 
 /// The direction a constraint can flow into. Used to create liveness constraints according to
@@ -153,7 +156,7 @@ impl PoloniusContext {
     pub(crate) fn compute_loan_liveness<'tcx>(
         self,
         tcx: TyCtxt<'tcx>,
-        regioncx: &mut RegionInferenceContext<'tcx>,
+        regioncx: &mut RegionInferenceContext<'_, 'tcx>,
         body: &Body<'tcx>,
         borrow_set: &BorrowSet<'tcx>,
     ) -> PoloniusDiagnosticsContext {
@@ -165,7 +168,7 @@ impl PoloniusContext {
             tcx,
             body,
             regioncx.liveness_constraints(),
-            regioncx.outlives_constraints(),
+            regioncx.constraints,
             regioncx.universal_regions(),
             &mut localized_outlives_constraints,
         );
@@ -183,12 +186,11 @@ impl PoloniusContext {
         // loans for the next step in the chain, the NLL loan scope and active loans computations.
         let live_loans = compute_loan_liveness(
             regioncx.liveness_constraints(),
-            regioncx.outlives_constraints(),
+            regioncx.constraints,
             borrow_set,
             &localized_outlives_constraints,
         );
-        regioncx.record_live_loans(live_loans);
 
-        PoloniusDiagnosticsContext { localized_outlives_constraints, boring_nll_locals }
+        PoloniusDiagnosticsContext { live_loans, localized_outlives_constraints, boring_nll_locals }
     }
 }

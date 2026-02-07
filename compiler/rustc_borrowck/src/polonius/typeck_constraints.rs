@@ -4,7 +4,7 @@ use rustc_middle::ty::{TyCtxt, TypeVisitable};
 use rustc_mir_dataflow::points::PointIndex;
 
 use super::{LocalizedOutlivesConstraint, LocalizedOutlivesConstraintSet};
-use crate::constraints::OutlivesConstraint;
+use crate::constraints::{OutlivesConstraint, OutlivesConstraintSet};
 use crate::region_infer::values::LivenessValues;
 use crate::type_check::Locations;
 use crate::universal_regions::UniversalRegions;
@@ -15,11 +15,11 @@ pub(super) fn convert_typeck_constraints<'tcx>(
     tcx: TyCtxt<'tcx>,
     body: &Body<'tcx>,
     liveness: &LivenessValues,
-    outlives_constraints: impl Iterator<Item = OutlivesConstraint<'tcx>>,
+    outlives_constraints: &OutlivesConstraintSet<'tcx>,
     universal_regions: &UniversalRegions<'tcx>,
     localized_outlives_constraints: &mut LocalizedOutlivesConstraintSet,
 ) {
-    for outlives_constraint in outlives_constraints {
+    for outlives_constraint in outlives_constraints.outlives() {
         match outlives_constraint.locations {
             Locations::All(_) => {
                 // We don't turn constraints holding at all points into physical edges at every
