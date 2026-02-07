@@ -152,7 +152,7 @@ impl<T, A: Allocator> Drain<'_, T, A> {
         let tail_start = drain_start + self.drain_len;
         // Actual VecDeque's len = drain_start + tail_len + drain_len (remaining)
         deque.len += self.tail_len + self.remaining;
-        if deque.len + additional > deque.capacity() {
+        if deque.len.checked_add(additional).expect("capacity overflow") > deque.capacity() {
             deque.reserve(additional);
         }
 
