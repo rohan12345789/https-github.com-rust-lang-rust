@@ -880,15 +880,11 @@ impl<'a, 'tcx> RegionInferenceContext<'a, 'tcx> {
         scc_values
     }
 
-    pub(crate) fn universal_regions(&self) -> &UniversalRegions<'tcx> {
+    fn universal_regions(&self) -> &UniversalRegions<'tcx> {
         &self.universal_region_relations.universal_regions
     }
 
-    pub(crate) fn liveness_constraints(&self) -> &LivenessValues {
-        &self.liveness_constraints
-    }
-
-    pub(crate) fn scc(&self, r: RegionVid) -> ConstraintSccIndex {
+    fn scc(&self, r: RegionVid) -> ConstraintSccIndex {
         self.constraint_sccs.scc(r)
     }
 }

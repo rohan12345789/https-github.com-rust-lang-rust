@@ -65,8 +65,10 @@ use self::liveness_constraints::create_liveness_constraints;
 use self::loan_liveness::compute_loan_liveness;
 use self::typeck_constraints::convert_typeck_constraints;
 use crate::BorrowSet;
+use crate::constraints::OutlivesConstraintSet;
 use crate::dataflow::BorrowIndex;
-use crate::region_infer::RegionInferenceContext;
+use crate::region_infer::values::LivenessValues;
+use crate::universal_regions::UniversalRegions;
 
 pub(crate) type LiveLoans = SparseBitMatrix<PointIndex, BorrowIndex>;
 
@@ -156,7 +158,9 @@ impl PoloniusContext {
     pub(crate) fn compute_loan_liveness<'tcx>(
         self,
         tcx: TyCtxt<'tcx>,
-        regioncx: &mut RegionInferenceContext<'_, 'tcx>,
+        liveness: &LivenessValues,
+        outlives_constraints: &OutlivesConstraintSet<'tcx>,
+        universal_regions: &UniversalRegions<'tcx>,
         body: &Body<'tcx>,
         borrow_set: &BorrowSet<'tcx>,
     ) -> PoloniusDiagnosticsContext {
@@ -167,26 +171,26 @@ impl PoloniusContext {
         convert_typeck_constraints(
             tcx,
             body,
-            regioncx.liveness_constraints(),
-            regioncx.constraints,
-            regioncx.universal_regions(),
+            liveness,
+            outlives_constraints,
+            universal_regions,
             &mut localized_outlives_constraints,
         );
 
         create_liveness_constraints(
             body,
-            regioncx.liveness_constraints(),
+            liveness,
             &self.live_regions,
             &live_region_variances,
-            regioncx.universal_regions(),
+            universal_regions,
             &mut localized_outlives_constraints,
         );
 
         // Now that we have a complete graph, we can compute reachability to trace the liveness of
         // loans for the next step in the chain, the NLL loan scope and active loans computations.
         let live_loans = compute_loan_liveness(
-            regioncx.liveness_constraints(),
-            regioncx.constraints,
+            liveness,
+            outlives_constraints,
             borrow_set,
             &localized_outlives_constraints,
         );
