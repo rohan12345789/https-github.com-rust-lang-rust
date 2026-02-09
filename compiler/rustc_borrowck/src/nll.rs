@@ -111,19 +111,21 @@ pub(crate) fn compute_closure_requirements_modulo_opaques<'tcx>(
             infcx,
         );
 
-    let regioncx = region_infer::RegionInferenceContext::new(
-        &infcx,
-        constraint_sccs,
-        &definitions,
-        scc_annotations,
-        &outlives_constraints,
-        &constraints.type_tests,
-        &mut liveness_constraints,
-        universal_region_relations,
-    );
-
     let (closure_region_requirements, _nll_errors, _scc_values) =
-        regioncx.solve(infcx, body, None, location_map, constraints.placeholder_indices.clone());
+        RegionInferenceContext::infer_regions(
+            infcx,
+            constraint_sccs,
+            &definitions,
+            scc_annotations,
+            &outlives_constraints,
+            &constraints.type_tests,
+            &mut liveness_constraints,
+            universal_region_relations,
+            body,
+            None,
+            location_map,
+            constraints.placeholder_indices.clone(),
+        );
     closure_region_requirements
 }
 
@@ -213,17 +215,21 @@ pub(crate) fn compute_regions<'tcx>(
     });
 
     // Solve the region constraints.
-    let (closure_region_requirements, nll_errors, scc_values) = RegionInferenceContext::new(
-        &infcx,
-        constraint_sccs,
-        &definitions,
-        scc_annotations,
-        &outlives_constraints,
-        &type_tests,
-        &mut liveness_constraints,
-        universal_region_relations,
-    )
-    .solve(infcx, body, polonius_output.clone(), location_map, placeholder_indices);
+    let (closure_region_requirements, nll_errors, scc_values) =
+        RegionInferenceContext::infer_regions(
+            infcx,
+            constraint_sccs,
+            &definitions,
+            scc_annotations,
+            &outlives_constraints,
+            &type_tests,
+            &mut liveness_constraints,
+            universal_region_relations,
+            body,
+            polonius_output.clone(),
+            location_map,
+            placeholder_indices,
+        );
 
     NllOutput {
         polonius_input: polonius_facts.map(Box::new),

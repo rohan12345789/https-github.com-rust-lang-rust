@@ -564,9 +564,6 @@ pub(crate) struct RegionInferenceContext<'a, 'tcx> {
 
     scc_annotations: IndexVec<ConstraintSccIndex, RegionTracker>,
 
-    /// Type constraints that we check after solving.
-    type_tests: &'a [TypeTest<'tcx>],
-
     /// Information about how the universally quantified regions in
     /// scope on this function relate to one another.
     universal_region_relations: Rc<Frozen<UniversalRegionRelations<'tcx>>>,
@@ -717,14 +714,22 @@ fn sccs_info<'tcx>(infcx: &BorrowckInferCtxt<'tcx>, sccs: &ConstraintSccs) {
 }
 
 impl<'a, 'tcx> RegionInferenceContext<'a, 'tcx> {
-    /// Creates a new region inference context with a total of
-    /// `num_region_variables` valid inference variables; the first N
-    /// of those will be constant regions representing the free
-    /// regions defined in `universal_regions`.
-    ///
-    /// The `outlives_constraints` and `type_tests` are an initial set
-    /// of constraints produced by the MIR type check.
-    pub(crate) fn new(
+    /// Performs region inference and report errors if we see any
+    /// unsatisfiable constraints. If this is a closure, returns the
+    /// region requirements to propagate to our creator, if any.
+    #[instrument(
+        skip(
+            infcx,
+            body,
+            polonius_output,
+            location_map,
+            placeholder_indices,
+            constraint_sccs,
+            liveness_constraints
+        ),
+        level = "debug"
+    )]
+    pub(super) fn infer_regions(
         infcx: &BorrowckInferCtxt<'tcx>,
         constraint_sccs: Sccs<RegionVid, ConstraintSccIndex>,
         definitions: &'a RegionDefinitions<'tcx>,
@@ -733,47 +738,35 @@ impl<'a, 'tcx> RegionInferenceContext<'a, 'tcx> {
         type_tests: &'a [TypeTest<'tcx>],
         liveness_constraints: &'a mut LivenessValues,
         universal_region_relations: Rc<Frozen<UniversalRegionRelations<'tcx>>>,
-    ) -> Self {
-        debug!("universal_regions: {:#?}", universal_region_relations.universal_regions);
-        debug!("outlives constraints: {:#?}", outlives_constraints);
-        debug!("type tests: {:#?}", type_tests);
-
-        if cfg!(debug_assertions) {
-            sccs_info(infcx, &constraint_sccs);
-        }
-
-        Self {
-            definitions,
-            liveness_constraints,
-            constraints: outlives_constraints,
-            constraint_sccs,
-            scc_annotations,
-            type_tests,
-            universal_region_relations,
-        }
-    }
-
-    /// Performs region inference and report errors if we see any
-    /// unsatisfiable constraints. If this is a closure, returns the
-    /// region requirements to propagate to our creator, if any.
-    #[instrument(
-        skip(self, infcx, body, polonius_output, location_map, placeholder_indices),
-        level = "debug"
-    )]
-    pub(super) fn solve(
-        self,
-        infcx: &InferCtxt<'tcx>,
         body: &Body<'tcx>,
         polonius_output: Option<Box<PoloniusOutput>>,
         location_map: Rc<DenseLocationMap>,
         placeholder_indices: PlaceholderIndices<'tcx>,
     ) -> (Option<ClosureRegionRequirements<'tcx>>, RegionErrors<'tcx>, InferredRegions<'tcx>) {
+        let num_external_vids =
+            universal_region_relations.universal_regions.num_global_and_external_regions();
+
+        let regioncx = {
+            if cfg!(debug_assertions) {
+                sccs_info(infcx, &constraint_sccs);
+            }
+
+            Self {
+                definitions,
+                liveness_constraints,
+                constraints: outlives_constraints,
+                constraint_sccs,
+                scc_annotations,
+                universal_region_relations,
+            }
+        };
+
         let mir_def_id = body.source.def_id();
         let scc_values = InferredRegions {
-            scc_values: self.compute_region_values(location_map, placeholder_indices),
-            sccs: self.constraint_sccs,
-            annotations: self.scc_annotations,
-            universal_region_relations: Rc::clone(&self.universal_region_relations),
+            scc_values: regioncx.compute_region_values(location_map, placeholder_indices),
+            sccs: regioncx.constraint_sccs,
+            annotations: regioncx.scc_annotations,
+            universal_region_relations: regioncx.universal_region_relations,
         };
 
         let mut errors_buffer = RegionErrors::new(infcx.tcx);
@@ -783,13 +776,13 @@ impl<'a, 'tcx> RegionInferenceContext<'a, 'tcx> {
         // to store those. Otherwise, we'll pass in `None` to the
         // functions below, which will trigger them to report errors
         // eagerly.
-        let mut outlives_requirements = infcx.tcx.is_typeck_child(mir_def_id).then(Vec::new);
+        let mut outlives_requirements = infcx.infcx.tcx.is_typeck_child(mir_def_id).then(Vec::new);
 
         scc_values.check_type_tests(
             infcx,
             outlives_requirements.as_mut(),
             &mut errors_buffer,
-            self.type_tests,
+            type_tests,
         );
 
         debug!(?errors_buffer);
@@ -797,8 +790,8 @@ impl<'a, 'tcx> RegionInferenceContext<'a, 'tcx> {
 
         UniversalRegionChecker::new(
             &mut errors_buffer,
-            self.definitions,
-            self.constraints,
+            definitions,
+            outlives_constraints,
             &scc_values,
         )
         .check(polonius_output, outlives_requirements.as_mut());
@@ -810,8 +803,6 @@ impl<'a, 'tcx> RegionInferenceContext<'a, 'tcx> {
         if outlives_requirements.is_empty() {
             (None, errors_buffer, scc_values)
         } else {
-            let num_external_vids =
-                self.universal_region_relations.universal_regions.num_global_and_external_regions();
             (
                 Some(ClosureRegionRequirements { num_external_vids, outlives_requirements }),
                 errors_buffer,
