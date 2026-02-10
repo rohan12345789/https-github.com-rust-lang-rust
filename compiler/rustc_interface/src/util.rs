@@ -25,7 +25,7 @@ use rustc_session::{EarlyDiagCtxt, Session, filesearch};
 use rustc_span::edition::Edition;
 use rustc_span::source_map::SourceMapInputs;
 use rustc_span::{SessionGlobals, Symbol, sym};
-use rustc_target::spec::Target;
+use rustc_target::spec::{Arch, Target};
 use tracing::info;
 
 use crate::errors;
@@ -72,7 +72,10 @@ pub(crate) fn add_configuration(
 
 /// Ensures that all target features required by the ABI are present.
 /// Must be called after `unstable_target_features` has been populated!
-pub(crate) fn check_abi_required_features(sess: &Session) {
+/// Also enforces other, target-specific constraints on how target features can be combined.
+/// (Those checks can only be done once the `Session` is mostly constructed, so there's
+/// no earlier place we can put them.)
+pub(crate) fn check_abi_required_features_and_target_constraints(sess: &Session) {
     let abi_feature_constraints = sess.target.abi_required_features();
     // We check this against `unstable_target_features` as that is conveniently already
     // back-translated to rustc feature names, taking into account `-Ctarget-cpu` and `-Ctarget-feature`.
@@ -95,6 +98,15 @@ pub(crate) fn check_abi_required_features(sess: &Session) {
         if sess.unstable_target_features.contains(&Symbol::intern(feature)) {
             sess.dcx().emit_warn(errors::AbiRequiredTargetFeature { feature, enabled: "disabled" });
         }
+    }
+
+    // s390x: packed_stack + backchain only works with "softlofat" ABI.
+    if sess.target.arch == Arch::S390x
+        && sess.opts.unstable_opts.packed_stack
+        && sess.unstable_target_features.contains(&Symbol::intern(&"backchain"))
+        && !sess.unstable_target_features.contains(&Symbol::intern(&"soft-float"))
+    {
+        sess.dcx().emit_err(errors::PackedStackBackchainNeedsSoftfloat);
     }
 }
 
