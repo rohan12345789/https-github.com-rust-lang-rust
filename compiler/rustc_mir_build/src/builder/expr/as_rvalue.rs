@@ -492,8 +492,9 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                 );
                 block.and(Rvalue::Use(operand))
             }
-            ExprKind::Reborrow { source: _, mutability: _, ty: _ } => {
-                todo!();
+            ExprKind::Reborrow { source, mutability, ty: _ } => {
+                let temp = unpack!(block = this.as_temp(block, scope, source, mutability));
+                block.and(Rvalue::Reborrow(mutability, temp.into()))
             }
         }
     }

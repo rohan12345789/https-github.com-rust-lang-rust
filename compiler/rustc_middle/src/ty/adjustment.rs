@@ -107,8 +107,12 @@ pub enum Adjust {
     /// Take a pinned reference and reborrow as a `Pin<&mut T>` or `Pin<&T>`.
     ReborrowPin(hir::Mutability),
 
-    /// Generate a T and use the Reborrow or CoerceShared trait to produce a
-    /// new T.
+    /// Take a user-type T implementing the Reborrow trait (for Mut) or the CoerceShared trait (for
+    /// Not) and reborrow as `T` or `CoreceShared<U>`.
+    ///
+    /// This produces an [`ExprKind::Reborrow`].
+    ///
+    /// [`ExprKind::Reborrow`]: crate::thir::ExprKind::Reborrow
     GenericReborrow(hir::Mutability),
 }
 
