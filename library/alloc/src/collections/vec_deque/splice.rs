@@ -138,22 +138,74 @@ impl<T, A: Allocator> Drain<'_, T, A> {
     unsafe fn move_tail(&mut self, additional: usize) {
         let deque = unsafe { self.deque.as_mut() };
 
-        // Drain::new modifies the deque's len directly with the
-        // start bound of the range passed into VecDeque::splice.
-        // This causes an issue with VecDeque::reserve because it
-        // depends on what its current `len` value is, and on reserving
-        // more space, it updates the `head` of the VecDeque, which is
-        // important to capture the physical index correctly. Therefore,
-        // we reserve additional space (if necessary) based on the actual
-        // `len` of the VecDeque and reassign VecDeque's len back to
-        // drain_start for the Drain struct to fill the gap on drop.
+        // Drain::new modifies the deque's len (so does Drain::fill here)
+        // directly with the start bound of the range passed into
+        // VecDeque::splice. This causes an issue with VecDeque::reserve
+        // because it depends on what its current `len` value is
+        // and on reserving more space, it updates the `head` of the VecDeque,
+        // which is important to capture the physical index correctly
+        // Therefore, we reserve additional space (if necessary) based on
+        // the actual `len` of the VecDeque.
 
         let drain_start = deque.len;
         let tail_start = drain_start + self.drain_len;
-        // Actual VecDeque's len = drain_start + tail_len + drain_len (remaining)
-        deque.len += self.tail_len + self.remaining;
-        if deque.len.checked_add(additional).expect("capacity overflow") > deque.capacity() {
-            deque.reserve(additional);
+        // Actual VecDeque's len = drain_start + tail_len + drain_len
+        let actual_len = drain_start + self.tail_len + self.drain_len;
+
+        // Note: Following is inlined from what `VecDeque::reserve` is doing
+        // underneath the hood
+        let new_cap = actual_len.checked_add(additional).expect("capacity overflow");
+        let old_cap = deque.capacity();
+
+        if new_cap > old_cap {
+            // we don't need to reserve_exact(), as the size doesn't have
+            // to be a power of 2.
+            deque.buf.reserve(actual_len, additional);
+            let new_capacity = deque.capacity();
+            debug_assert!(new_capacity >= old_cap);
+
+            // Move the shortest contiguous section of the ring buffer
+            //
+            // H := head
+            // L := last element (`self.to_physical_idx(self.len - 1)`)
+            //
+            //    H             L
+            //   [o o o o o o o o ]
+            //    H             L
+            // A [o o o o o o o o . . . . . . . . ]
+            //        L H
+            //   [o o o o o o o o ]
+            //          H             L
+            // B [. . . o o o o o o o o . . . . . ]
+            //              L H
+            //   [o o o o o o o o ]
+            //              L                 H
+            // C [o o o o o o . . . . . . . . o o ]
+
+            // can't use is_contiguous() because the capacity is already updated.
+            if deque.head <= old_cap - actual_len {
+                // A
+                // Nop
+            } else {
+                let head_len = old_cap - deque.head;
+                let tail_len = actual_len - head_len;
+                if head_len > tail_len && new_capacity - old_cap >= tail_len {
+                    // B
+                    unsafe {
+                        deque.copy_nonoverlapping(0, old_cap, tail_len);
+                    }
+                } else {
+                    // C
+                    let new_head = new_capacity - head_len;
+                    unsafe {
+                        // can't use copy_nonoverlapping here, because if e.g. head_len = 2
+                        // and new_capacity = old_capacity + 1, then the heads overlap.
+                        deque.copy(deque.head, new_head, head_len);
+                    }
+                    deque.head = new_head;
+                }
+            }
+            debug_assert!(deque.head < deque.capacity() || deque.capacity() == 0);
         }
 
         let new_tail_start = tail_start + additional;
@@ -165,7 +217,6 @@ impl<T, A: Allocator> Drain<'_, T, A> {
             );
         }
 
-        deque.len = drain_start;
         self.drain_len += additional;
     }
 }
