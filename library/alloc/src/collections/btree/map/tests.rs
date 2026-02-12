@@ -2128,6 +2128,8 @@ create_append_test!(test_append_239, 239);
 #[cfg(not(miri))] // Miri is too slow
 create_append_test!(test_append_1700, 1700);
 
+// On merging keys 5..8, the values are
+// added together (i + 2 * i)
 macro_rules! create_merge_test {
     ($name:ident, $len:expr) => {
         #[test]
