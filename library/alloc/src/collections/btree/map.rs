@@ -1331,7 +1331,7 @@ impl<K, V, A: Allocator + Clone> BTreeMap<K, V, A> {
             // SAFETY: reaching here means our cursor is at the end
             // self BTreeMap so we just insert other_key here
             unsafe {
-                self_cursor.insert_after_unchecked(first_other_key, first_other_val);
+                self_cursor.insert_before_unchecked(first_other_key, first_other_val);
             }
         }
 
@@ -1354,7 +1354,11 @@ impl<K, V, A: Allocator + Clone> BTreeMap<K, V, A> {
                             break;
                         }
                         Ordering::Greater => {
-                            // advance the cursor forward
+                            // FIXME: instead of doing a linear search here,
+                            // this can be optimized to search the tree by starting
+                            // from self_cursor and going towards the root and then
+                            // back down to the proper node -- that should probably
+                            // be a new method on Cursor*.
                             self_cursor.next();
                         }
                     }
@@ -1362,9 +1366,8 @@ impl<K, V, A: Allocator + Clone> BTreeMap<K, V, A> {
                     // SAFETY: reaching here means our cursor is at the end
                     // self BTreeMap so we just insert other_key here
                     unsafe {
-                        self_cursor.insert_after_unchecked(other_key, other_val);
+                        self_cursor.insert_before_unchecked(other_key, other_val);
                     }
-                    self_cursor.next();
                     break;
                 }
             }
@@ -3637,11 +3640,12 @@ impl<'a, K: Ord, V, A: Allocator + Clone> CursorMut<'a, K, V, A> {
     /// If the cursor is at the end of the map then the function is not called
     /// and this essentially does not do anything.
     pub(super) fn with_next(&mut self, f: impl FnOnce(&K, V) -> V) {
-        // if `f` unwinds, the next entry is already removed leaving
-        // the tree in valid state.
-        // FIXME: Once `MaybeDangling` is implemented, we can optimize
-        // this through using a drop handler and transmutating CursorMut<K, V>
-        // to CursorMut<K, ManuallyDrop<V>> (see PR #152418)
+        // FIXME: This can be optimized to not do all the removing/reinserting
+        // logic by using ptr::read, calling `f`, and then using ptr::write.
+        // if `f` unwinds, then we need to remove the entry while being careful to
+        // not cause UB by moving or dropping the already-dropped `V`
+        // for the entry. Some implementation ideas:
+        // https://github.com/rust-lang/rust/pull/152418#discussion_r2800232576
         if let Some((k, v)) = self.remove_next() {
             // SAFETY: we remove the K, V out of the next entry,
             // apply 'f' to get a new V, and insert (K, V) back
