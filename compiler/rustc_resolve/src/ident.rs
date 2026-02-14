@@ -1943,11 +1943,23 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                             module_had_parse_errors,
                             module,
                             || {
-                                let label = format!(
-                                    "`{ident}` is {} {}, not a module",
-                                    res.article(),
-                                    res.descr()
-                                );
+                                // Excluding enums since their variants are valid import targets.
+                                let label = if matches!(
+                                    res,
+                                    Res::Def(DefKind::Struct | DefKind::Union, _,)
+                                ) && self
+                                    .tcx
+                                    .features()
+                                    .import_trait_associated_functions()
+                                {
+                                    "cannot import inherent associated items, only trait associated items".to_string()
+                                } else {
+                                    format!(
+                                        "`{ident}` is {} {}, not a module",
+                                        res.article(),
+                                        res.descr()
+                                    )
+                                };
                                 (label, None)
                             },
                         );
