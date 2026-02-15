@@ -2128,8 +2128,16 @@ create_append_test!(test_append_239, 239);
 #[cfg(not(miri))] // Miri is too slow
 create_append_test!(test_append_1700, 1700);
 
-// On merging keys 5..8, the values are
-// added together (i + 2 * i)
+// a inserts (0, 0)..(8, 8) to its own tree
+// b inserts (5, 5 * 2)..($len, 2 * $len) to its own tree
+// note that between a and b, there are duplicate keys
+// between 5..min($len, 8), so on merge we add the values
+// of these keys together
+// we check that:
+//     - the merged tree 'a' has a length of max(8, $len)
+//     - all keys in 'a' have the correct value associated
+//     - removing and inserting an element into the merged
+//       tree 'a' still keeps it in valid tree form
 macro_rules! create_merge_test {
     ($name:ident, $len:expr) => {
         #[test]
@@ -2252,13 +2260,13 @@ fn test_merge_drop_leak() {
     left.insert(a.spawn(Panic::Never), ());
     left.insert(b.spawn(Panic::Never), ());
     left.insert(c.spawn(Panic::Never), ());
-    right.insert(b.spawn(Panic::InDrop), ()); // first duplicate key, dropped during append
+    right.insert(b.spawn(Panic::InDrop), ()); // first duplicate key, dropped during merge
     right.insert(c.spawn(Panic::Never), ());
 
     catch_unwind(move || left.merge(right, |_, _, _| ())).unwrap_err();
-    assert_eq!(a.dropped(), 1);
-    assert_eq!(b.dropped(), 2);
-    assert_eq!(c.dropped(), 2);
+    assert_eq!(a.dropped(), 1); // this should not be dropped
+    assert_eq!(b.dropped(), 2); // key is dropped on panic
+    assert_eq!(c.dropped(), 2); // key is dropped on panic
 }
 
 #[test]
@@ -2775,9 +2783,15 @@ fn test_id_based_merge() {
     rhs.insert(IdBased { id: 0, name: "rhs_k".to_string() }, "2".to_string());
 
     lhs.merge(rhs, |_, mut lhs_val, rhs_val| {
+        // confirming that lhs_val comes from lhs tree,
+        // rhs_val comes from rhs tree
+        assert_eq!(lhs_val, String::from("1"));
+        assert_eq!(rhs_val, String::from("2"));
         lhs_val.push_str(&rhs_val);
         lhs_val
     });
 
-    assert_eq!(lhs.pop_first().unwrap().0.name, "lhs_k".to_string());
+    let merged_kv_pair = lhs.pop_first().unwrap();
+    assert_eq!(merged_kv_pair.0.id, 0);
+    assert_eq!(merged_kv_pair.0.name, "lhs_k".to_string());
 }
