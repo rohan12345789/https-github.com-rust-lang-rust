@@ -800,6 +800,10 @@ impl<'a> Linker for GccLinker<'a> {
         // The object files have far more public symbols than we actually want to export,
         // so we hide them all here.
 
+        if self.sess.opts.unstable_opts.export_all_symbols {
+            return;
+        }
+
         if !self.sess.target.limit_rdylib_exports {
             return;
         }
@@ -1136,6 +1140,10 @@ impl<'a> Linker for MsvcLinker<'a> {
             if !should_export_executable_symbols {
                 return;
             }
+        }
+
+        if self.sess.opts.unstable_opts.export_all_symbols {
+            return;
         }
 
         let path = tmpdir.join("lib.def");
