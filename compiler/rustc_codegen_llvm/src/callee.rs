@@ -160,6 +160,12 @@ pub(crate) fn get_fn<'ll, 'tcx>(cx: &CodegenCx<'ll, 'tcx>, instance: Instance<'t
             if attrs.link_section.is_some() {
                 base::set_link_section(llfn, attrs);
             }
+
+            // Debug info for extern declarations is BPF-only: BTF requires metadata
+            // for extern functions (kfuncs) to resolve them at program load time.
+            if tcx.sess.target.arch == Arch::Bpf {
+                let _ = cx.dbg_scope_foreign_fn(instance, fn_abi, Some(llfn));
+            }
         }
 
         llfn

@@ -409,6 +409,12 @@ impl<'ll> CodegenCx<'ll, '_> {
             if fn_attrs.link_section.is_some() {
                 base::set_link_section(g, fn_attrs);
             }
+
+            // Debug info for extern declarations is BPF-only: BTF requires metadata
+            // for extern statics (ksyms) to resolve them at program load time.
+            if self.tcx.sess.target.arch == Arch::Bpf {
+                debuginfo::build_extern_static_di_node(self, def_id, g);
+            }
         }
 
         self.instances.borrow_mut().insert(instance, g);
