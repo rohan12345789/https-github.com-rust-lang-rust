@@ -630,6 +630,8 @@ fn fn_abi_adjust_for_abi<'tcx>(
 
         // `cast_to()` creates a `CastTarget` with empty `attrs`, losing type validity
         // information. Restore `noundef` from the original layout where provable.
+        // FIXME: extend to foreign ABIs — their cast targets may exceed the Rust
+        // layout size (e.g. a 12-byte struct cast to `[2 x i64]`), needs a size guard.
         for arg in fn_abi.args.iter_mut().chain(iter::once(&mut fn_abi.ret)) {
             if let PassMode::Cast { ref mut cast, .. } = arg.mode {
                 if layout_is_noundef(arg.layout, cx) {
@@ -691,8 +693,7 @@ fn apply_deduced_attributes<'tcx>(
 ///
 /// Conservative: returns `false` for anything it cannot prove fully initialized,
 /// including multi-variant enums and SIMD vectors.
-// TODO: Extend to multi-variant enums (needs per-variant padding analysis)
-// TODO: Extend to `PassMode::Cast` from foreign ABIs (cast target may be larger than layout, so the extra bytes would be undef — needs size guard)
+// FIXME: extend to multi-variant enums (per-variant padding analysis needed).
 fn layout_is_noundef<'tcx>(layout: TyAndLayout<'tcx>, cx: &LayoutCx<'tcx>) -> bool {
     match layout.backend_repr {
         BackendRepr::Scalar(scalar) => !scalar.is_uninit_valid(),
