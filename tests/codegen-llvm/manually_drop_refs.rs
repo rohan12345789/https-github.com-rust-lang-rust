@@ -15,7 +15,7 @@ pub fn f(x: ManuallyDrop<Box<u8>>) -> ManuallyDrop<Box<u8>> {
     x
 }
 
-// CHECK: define noundef nonnull ptr @g
+// CHECK: define noundef nonnull align 1 ptr @g
 // CHECK-NOT: noalias
 // CHECK-NOT: dereferenceable
 // CHECK-SAME: unnamed_addr
@@ -24,7 +24,7 @@ pub fn g(x: ManuallyDrop<&u8>) -> ManuallyDrop<&u8> {
     x
 }
 
-// CHECK: define noundef nonnull ptr @h
+// CHECK: define noundef nonnull align 1 ptr @h
 // CHECK-NOT: noalias
 // CHECK-NOT: dereferenceable
 // CHECK-SAME: unnamed_addr
