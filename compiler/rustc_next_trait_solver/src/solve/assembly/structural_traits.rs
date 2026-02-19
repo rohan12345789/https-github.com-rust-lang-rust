@@ -962,8 +962,12 @@ where
             .iter()
             .filter(|source_projection| self.projection_may_match(**source_projection, alias_term));
         let Some(replacement) = matching_projections.next() else {
-            // This shouldn't happen.
-            panic!("could not replace {alias_term:?} with term from from {:?}", self.self_ty);
+            // This replacement is not the right one, i.e. we have projection which
+            // has the same `def_id` but cannot be normalized or should be normalized
+            // by other sources such as param env, not object bounds. This is as good
+            // as `replacement = None`, so just return like it.
+            // See https://github.com/rust-lang/rust/pull/152859.
+            return Ok(None);
         };
         // FIXME: This *may* have issues with duplicated projections.
         if matching_projections.next().is_some() {
