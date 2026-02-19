@@ -48,26 +48,14 @@ pub(crate) enum PendingDecl<'ra> {
     Pending,
 }
 
-/// The the side effect made when resolving the bindings for an underterminate import.
-enum SideEffectDecls<'ra> {
-    None,
-    /// Side effect that should be applied to the field `bindings` of `ImportKind::Single`.
-    ///
-    /// The inner `Option` is the actual side effect, it tells us whether we found a binding
-    /// when resolving the import in this particular namespace.
-    /// The outer `Option` tells us if this side effect is present.
-    Single {
-        import_decls: PerNS<Option<Option<Decl<'ra>>>>,
-    },
-    Glob {
-        imported_decls: Vec<(Decl<'ra>, BindingKey, Span /* orig_ident_span */)>,
-    },
+enum ImportResolutionKind<'ra> {
+    Single(PerNS<PendingDecl<'ra>>),
+    Glob(Vec<(Decl<'ra>, BindingKey, Span /* orig_ident_span */)>),
 }
 
-/// The side effect made when resolving an undeterminate import.
-struct SideEffect<'ra> {
+struct ImportResolution<'ra> {
+    kind: ImportResolutionKind<'ra>,
     imported_module: ModuleOrUniformRoot<'ra>,
-    decls: SideEffectDecls<'ra>,
 }
 
 impl<'ra> PendingDecl<'ra> {
@@ -412,15 +400,15 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             // assert!(!deep_decl.is_glob_import());
             if old_glob_decl.ambiguity.get().is_some() && glob_decl.ambiguity.get().is_none() {
                 // Do not lose glob ambiguities when re-fetching the glob.
-                glob_decl.ambiguity.set_unchecked(old_glob_decl.ambiguity.get());
+                glob_decl.ambiguity.set(old_glob_decl.ambiguity.get(), self);
             }
             if glob_decl.is_ambiguity_recursive() {
-                glob_decl.warn_ambiguity.set_unchecked(true);
+                glob_decl.warn_ambiguity.set(true, self);
             }
             glob_decl
         } else if glob_decl.res() != old_glob_decl.res() {
-            old_glob_decl.ambiguity.set_unchecked(Some(glob_decl));
-            old_glob_decl.warn_ambiguity.set_unchecked(warn_ambiguity);
+            old_glob_decl.ambiguity.set(Some(glob_decl), self);
+            old_glob_decl.warn_ambiguity.set(warn_ambiguity, self);
             if warn_ambiguity {
                 old_glob_decl
             } else {
@@ -436,8 +424,8 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             glob_decl
         } else if glob_decl.is_ambiguity_recursive() && !old_glob_decl.is_ambiguity_recursive() {
             // Overwriting a non-ambiguous glob import with an ambiguous glob import.
-            old_glob_decl.ambiguity.set_unchecked(Some(glob_decl));
-            old_glob_decl.warn_ambiguity.set_unchecked(true);
+            old_glob_decl.ambiguity.set(Some(glob_decl), self);
+            old_glob_decl.warn_ambiguity.set(true, self);
             old_glob_decl
         } else {
             old_glob_decl
@@ -461,7 +449,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         // because they can be fetched by glob imports from those modules, and bring traits
         // into scope both directly and through glob imports.
         let key = BindingKey::new_disambiguated(ident, ns, || {
-            module.underscore_disambiguator.update_unchecked(|d| d + 1);
+            module.underscore_disambiguator.update(self, |d| d + 1);
             module.underscore_disambiguator.get()
         });
         self.update_local_resolution(
@@ -528,9 +516,8 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         // Ensure that `resolution` isn't borrowed when defining in the module's glob importers,
         // during which the resolution might end up getting re-defined via a glob cycle.
         let (binding, t, warn_ambiguity) = {
-            let resolution = &mut *self
-                .resolution_or_default(module, key, orig_ident_span)
-                .borrow_mut_unchecked();
+            let resolution =
+                &mut *self.resolution_or_default(module, key, orig_ident_span).borrow_mut(self);
             let old_decl = resolution.binding();
 
             let t = f(self, resolution);
@@ -544,7 +531,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             }
         };
 
-        let Ok(glob_importers) = module.glob_importers.try_borrow_mut_unchecked() else {
+        let Ok(glob_importers) = module.glob_importers.try_borrow_mut(self) else {
             return t;
         };
 
@@ -619,9 +606,9 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
     // Import resolution
     //
     // This is a batched fixed-point algorithm. Each import is resolved in
-    // isolation, with any side effects collected for later.
+    // isolation, with any resolutions collected for later.
     // After a full pass over the current set of `indeterminate_imports`,
-    // the collected side effects are committed together. The process
+    // the collected resolutions are committed together. The process
     // repeats until either no imports remain or no further progress can
     // be made.
 
@@ -633,59 +620,51 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         while indeterminate_count < prev_indeterminate_count {
             prev_indeterminate_count = indeterminate_count;
             indeterminate_count = 0;
-            let mut side_effects = Vec::new();
+            let mut resolutions = Vec::new();
             self.assert_speculative = true;
             for import in mem::take(&mut self.indeterminate_imports) {
-                let (side_effect, import_indeterminate_count) = self.cm().resolve_import(import);
+                let (resolution, import_indeterminate_count) = self.cm().resolve_import(import);
                 indeterminate_count += import_indeterminate_count;
                 match import_indeterminate_count {
                     0 => self.determined_imports.push(import),
                     _ => self.indeterminate_imports.push(import),
                 }
-                if let Some(side_effect) = side_effect {
-                    side_effects.push((import, side_effect));
+                if let Some(resolution) = resolution {
+                    resolutions.push((import, resolution));
                 }
             }
             self.assert_speculative = false;
-            self.commit_import_resolutions(side_effects);
+            self.write_import_resolutions(resolutions);
         }
     }
 
-    fn commit_import_resolutions(
+    fn write_import_resolutions(
         &mut self,
-        import_resolutions: Vec<(Import<'ra>, SideEffect<'ra>)>,
+        import_resolutions: Vec<(Import<'ra>, ImportResolution<'ra>)>,
     ) {
-        assert!(
-            !self.assert_speculative,
-            "`commit_import_resolutions` should not be called during speculative resolution"
-        );
-        for (import, side_effect) in import_resolutions.iter() {
-            let SideEffect { imported_module, .. } = side_effect;
-            import.imported_module.set_unchecked(Some(*imported_module));
+        for (import, resolution) in &import_resolutions {
+            let ImportResolution { imported_module, .. } = resolution;
+            import.imported_module.set(Some(*imported_module), self);
 
-            if import.is_glob() {
-                let ModuleOrUniformRoot::Module(module) = imported_module else {
-                    self.dcx().emit_err(CannotGlobImportAllCrates { span: import.span });
-                    continue;
-                };
-                if import.parent_scope.module != *module {
-                    module.glob_importers.borrow_mut_unchecked().push(*import);
-                }
+            if import.is_glob()
+                && let ModuleOrUniformRoot::Module(module) = imported_module
+                && import.parent_scope.module != *module
+            {
+                module.glob_importers.borrow_mut(self).push(*import);
             }
         }
 
-        for (import, side_effect) in import_resolutions {
-            let SideEffect { imported_module, decls: side_effect_bindings } = side_effect;
-            let parent = import.parent_scope.module;
+        for (import, resolution) in import_resolutions {
+            let ImportResolution { imported_module, kind: resolution_kind } = resolution;
 
-            match (&import.kind, side_effect_bindings) {
+            match (&import.kind, resolution_kind) {
                 (
                     ImportKind::Single { target, decls, .. },
-                    SideEffectDecls::Single { import_decls },
+                    ImportResolutionKind::Single(import_decls),
                 ) => {
                     self.per_ns(|this, ns| {
                         match import_decls[ns] {
-                            Some(Some(import_decl)) => {
+                            PendingDecl::Ready(Some(import_decl)) => {
                                 if import_decl.is_assoc_item()
                                     && !this.tcx.features().import_trait_associated_functions()
                                 {
@@ -703,14 +682,14 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                                     ns,
                                     import_decl,
                                 );
-                                decls[ns].set_unchecked(PendingDecl::Ready(Some(import_decl)));
+                                decls[ns].set(PendingDecl::Ready(Some(import_decl)), this);
                             }
-                            Some(None) => {
+                            PendingDecl::Ready(None) => {
                                 // Don't remove underscores from `single_imports`, they were never added.
                                 if target.name != kw::Underscore {
                                     let key = BindingKey::new(IdentKey::new(*target), ns);
                                     this.update_local_resolution(
-                                        parent,
+                                        import.parent_scope.module,
                                         key,
                                         target.span,
                                         false,
@@ -719,14 +698,15 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                                         },
                                     );
                                 }
-                                decls[ns].set_unchecked(PendingDecl::Ready(None));
+                                decls[ns].set(PendingDecl::Ready(None), this);
                             }
-                            None => {}
+                            PendingDecl::Pending => {}
                         }
                     });
                 }
-                (ImportKind::Glob { id, .. }, SideEffectDecls::Glob { imported_decls }) => {
+                (ImportKind::Glob { id, .. }, ImportResolutionKind::Glob(imported_decls)) => {
                     let ModuleOrUniformRoot::Module(module) = imported_module else {
+                        self.dcx().emit_err(CannotGlobImportAllCrates { span: import.span });
                         continue;
                     };
 
@@ -759,12 +739,9 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     self.record_partial_res(*id, PartialRes::new(module.res().unwrap()));
                 }
 
-                (_, SideEffectDecls::None) => {}
-
                 // Something weird happened, which shouldn't have happened.
-                _ => unreachable!("Mismatched import kind and side effect"),
+                _ => unreachable!("mismatched import and resolution kind"),
             }
-            self.assert_speculative = false;
         }
     }
 
@@ -1035,11 +1012,11 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
     /// - `0` means its resolution is determined.
     /// - Other values mean that indeterminate exists under certain namespaces.
     ///
-    /// Meanwhile, if resolution is successful, the side effect of the resolution is returned.
+    /// Meanwhile, if resolution is successful, its result is returned.
     fn resolve_import<'r>(
         mut self: CmResolver<'r, 'ra, 'tcx>,
         import: Import<'ra>,
-    ) -> (Option<SideEffect<'ra>>, usize) {
+    ) -> (Option<ImportResolution<'ra>>, usize) {
         debug!(
             "(resolving import for module) resolving import `{}::{}` in `{}`",
             Segment::names_to_string(&import.module_path),
@@ -1070,18 +1047,16 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 (source, target, decls, type_ns_only)
             }
             ImportKind::Glob { .. } => {
-                return (
-                    Some(SideEffect {
-                        imported_module: module,
-                        decls: self.resolve_glob_import(import, module),
-                    }),
-                    0,
-                );
+                let import_resolution = ImportResolution {
+                    imported_module: module,
+                    kind: self.resolve_glob_import(import, module),
+                };
+                return (Some(import_resolution), 0);
             }
             _ => unreachable!(),
         };
 
-        let mut import_bindings = PerNS::default();
+        let mut import_decls = PerNS::default();
         let mut indeterminate_count = 0;
         self.per_ns_cm(|mut this, ns| {
             if !type_ns_only || ns == TypeNS {
@@ -1099,24 +1074,23 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     Ok(binding) => {
                         // We need the `target`, `source` can be extracted.
                         let import_decl = this.new_import_decl(binding, import);
-                        Some(Some(import_decl))
+                        PendingDecl::Ready(Some(import_decl))
                     }
-                    Err(Determinacy::Determined) => Some(None),
+                    Err(Determinacy::Determined) => PendingDecl::Ready(None),
                     Err(Determinacy::Undetermined) => {
                         indeterminate_count += 1;
-                        None
+                        PendingDecl::Pending
                     }
                 };
-                import_bindings[ns] = pending_binding;
+                import_decls[ns] = pending_binding;
             }
         });
-        (
-            Some(SideEffect {
-                imported_module: module,
-                decls: SideEffectDecls::Single { import_decls: import_bindings },
-            }),
-            indeterminate_count,
-        )
+        let import_resolution = ImportResolution {
+            imported_module: module,
+            kind: ImportResolutionKind::Single(import_decls),
+        };
+
+        (Some(import_resolution), indeterminate_count)
     }
 
     /// Performs final import resolution, consistency checks and error reporting.
@@ -1671,7 +1645,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         &self,
         import: Import<'ra>,
         imported_module: ModuleOrUniformRoot<'ra>,
-    ) -> SideEffectDecls<'ra> {
+    ) -> ImportResolutionKind<'ra> {
         match imported_module {
             ModuleOrUniformRoot::Module(module) if module != import.parent_scope.module => {
                 let import_bindings = self
@@ -1680,7 +1654,6 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     .iter()
                     .filter_map(|(key, resolution)| {
                         let res = resolution.borrow();
-                        let orig_ident_span = res.orig_ident_span;
                         let binding = res.binding()?;
                         let mut key = *key;
                         let scope = match key.ident.ctxt.update_unchecked(|ctxt| {
@@ -1690,16 +1663,19 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                             Some(None) => import.parent_scope.module,
                             None => return None,
                         };
-                        self.is_accessible_from(binding.vis.get(), scope)
-                            .then(|| (binding, key, orig_ident_span))
+                        self.is_accessible_from(binding.vis.get(), scope).then_some((
+                            binding,
+                            key,
+                            res.orig_ident_span,
+                        ))
                     })
                     .collect::<Vec<_>>();
 
-                SideEffectDecls::Glob { imported_decls: import_bindings }
+                ImportResolutionKind::Glob(import_bindings)
             }
 
-            // Errors are reported in `commit_imports_resolutions`
-            _ => SideEffectDecls::None,
+            // Errors are reported in `write_imports_resolutions`
+            _ => ImportResolutionKind::Glob(vec![]),
         }
     }
 
