@@ -91,6 +91,26 @@ pub fn arg_deep_wrapper(v: DeepWrapper) -> u32 {
     ((v.0).0)[0]
 }
 
+#[repr(transparent)]
+struct TransparentWrapper([u8; 8]);
+
+// CHECK-LABEL: @arg_transparent_wrapper(
+// CHECK-SAME: i64 noundef
+#[no_mangle]
+pub fn arg_transparent_wrapper(v: TransparentWrapper) -> u8 {
+    (v.0)[0]
+}
+
+#[repr(C)]
+struct ReprCWrapper([u8; 4]);
+
+// CHECK-LABEL: @arg_repr_c_wrapper(
+// CHECK-SAME: i32 noundef
+#[no_mangle]
+pub fn arg_repr_c_wrapper(v: ReprCWrapper) -> u8 {
+    (v.0)[0]
+}
+
 struct FourU16(u16, u16, u16, u16);
 
 // CHECK-LABEL: @arg_four_u16(
