@@ -38,8 +38,8 @@ use crate::late::{
 };
 use crate::ty::fast_reject::SimplifiedType;
 use crate::{
-    Module, ModuleKind, ModuleOrUniformRoot, ParentScope, PathResult, PathSource, Resolver,
-    ScopeSet, Segment, errors, path_names_to_string,
+    Finalize, Module, ModuleKind, ModuleOrUniformRoot, ParentScope, PathResult, PathSource,
+    Resolver, ScopeSet, Segment, errors, path_names_to_string,
 };
 
 type Res = def::Res<ast::NodeId>;
@@ -636,6 +636,50 @@ impl<'ast, 'ra, 'tcx> LateResolutionVisitor<'_, 'ast, 'ra, 'tcx> {
         res: Option<Res>,
         qself: Option<&QSelf>,
     ) -> (Diag<'tcx>, Vec<ImportSuggestion>) {
+        if let Some(item) = self.diag_metadata.current_item
+            && let ItemKind::Impl(impl_) = &item.kind
+        {
+            let self_ty = &impl_.self_ty;
+
+            // first segment from unresolved path
+            let target_ident = path[0].ident;
+
+            let visitor = ParentPathVisitor::new(self_ty, target_ident);
+
+            if let Some(parent_segment) = visitor.parent {
+                tracing::info!("Found parent: {}", parent_segment.ident);
+
+                let ns = source.namespace();
+
+                let segment = Segment::from(parent_segment);
+                // Store locally so slice lives long enough
+                let segments = [segment];
+                let finalize = Finalize::new(parent_segment.id, parent_segment.ident.span);
+
+                match self.resolve_qpath_anywhere(
+                    &None,
+                    &segments,
+                    ns,
+                    source.defer_to_typeck(),
+                    finalize,
+                    source,
+                ) {
+                    Ok(Some(resolve)) => {
+                        if let Some(resolve) = resolve.full_res()
+                            && let Res::Def(_, def_id) = resolve
+                        {
+                            tracing::info!(
+                                "metadata = {:#?}, def_id = {:#?}",
+                                self.diag_metadata,
+                                def_id
+                            );
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+
         debug!(?res, ?source);
         let base_error = self.make_base_error(path, span, source, res);
 
@@ -4350,4 +4394,48 @@ pub(super) fn signal_label_shadowing(sess: &Session, orig: Span, shadower: Ident
         .with_span_label(orig, "first declared here")
         .with_span_label(shadower, format!("label `{name}` already in scope"))
         .emit();
+}
+
+struct ParentPathVisitor<'a> {
+    target: Ident,
+    parent: Option<&'a PathSegment>,
+    stack: Vec<&'a Ty>,
+}
+
+impl<'a> ParentPathVisitor<'a> {
+    fn new(self_ty: &'a Ty, target: Ident) -> Self {
+        let mut v = ParentPathVisitor { target, parent: None, stack: Vec::new() };
+
+        v.visit_ty(self_ty);
+        v
+    }
+}
+
+impl<'a> Visitor<'a> for ParentPathVisitor<'a> {
+    fn visit_ty(&mut self, ty: &'a Ty) {
+        if self.parent.is_some() {
+            return;
+        }
+
+        // push current type
+        self.stack.push(ty);
+
+        if let TyKind::Path(_, path) = &ty.kind {
+            // is this just `N`?
+            if path.segments.len() == 1 && path.segments[0].ident == self.target {
+                // parent is previous element in stack
+                if self.stack.len() >= 2 {
+                    let parent_ty = self.stack[self.stack.len() - 2];
+
+                    if let TyKind::Path(_, parent_path) = &parent_ty.kind {
+                        self.parent = parent_path.segments.first();
+                    }
+                }
+            }
+        }
+
+        walk_ty(self, ty);
+
+        self.stack.pop();
+    }
 }
