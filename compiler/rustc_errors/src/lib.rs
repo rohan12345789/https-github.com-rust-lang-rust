@@ -41,7 +41,7 @@ pub use codes::*;
 pub use decorate_diag::{BufferedEarlyLint, DecorateDiagCompat, LintBuffer};
 pub use diagnostic::{
     BugAbort, Diag, DiagArgMap, DiagInner, DiagStyledString, Diagnostic, EmissionGuarantee,
-    FatalAbort, LintDiagnostic, LintDiagnosticBox, StringPart, Subdiag, Subdiagnostic,
+    FatalAbort, StringPart, Subdiag, Subdiagnostic,
 };
 pub use diagnostic_impls::{
     DiagSymbolList, ElidedLifetimeInPathSubdiag, ExpectedLifetimeParameter,
@@ -927,6 +927,10 @@ impl<'a> DiagCtxtHandle<'a> {
             "should only need to collect a backtrace once"
         );
         self.inner.borrow_mut().must_produce_diag = Some(Backtrace::capture());
+    }
+
+    pub fn disable_must_produce_diag(&self) {
+        self.inner.borrow_mut().must_produce_diag = None;
     }
 }
 
