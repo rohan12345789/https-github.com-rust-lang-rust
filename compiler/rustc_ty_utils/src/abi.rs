@@ -1,7 +1,7 @@
 use std::iter;
 
 use rustc_abi::Primitive::Pointer;
-use rustc_abi::{BackendRepr, ExternAbi, FieldsShape, PointerKind, Scalar, Size, Variants};
+use rustc_abi::{BackendRepr, ExternAbi, PointerKind, Scalar, Size};
 use rustc_data_structures::assert_matches;
 use rustc_hir as hir;
 use rustc_hir::lang_items::LangItem;
@@ -628,18 +628,6 @@ fn fn_abi_adjust_for_abi<'tcx>(
     if abi.is_rustic_abi() {
         fn_abi.adjust_for_rust_abi(cx);
 
-        // `cast_to()` creates a `CastTarget` with empty `attrs`, losing type validity
-        // information. Restore `noundef` from the original layout where provable.
-        // FIXME: extend to foreign ABIs — their cast targets may exceed the Rust
-        // layout size (e.g. a 12-byte struct cast to `[2 x i64]`), needs a size guard.
-        for arg in fn_abi.args.iter_mut().chain(iter::once(&mut fn_abi.ret)) {
-            if let PassMode::Cast { ref mut cast, .. } = arg.mode {
-                if layout_is_noundef(arg.layout, cx) {
-                    cast.attrs.set(ArgAttribute::NoUndef);
-                }
-            }
-        }
-
         // Look up the deduced parameter attributes for this function, if we have its def ID and
         // we're optimizing in non-incremental mode. We'll tag its parameters with those attributes
         // as appropriate.
@@ -686,57 +674,6 @@ fn apply_deduced_attributes<'tcx>(
         debug!("added deduced CapturesNone attribute");
         attrs.regular.insert(ArgAttribute::CapturesNone);
     }
-}
-
-/// Determines whether `layout` contains no uninit bytes (no padding, no unions),
-/// using only the computed layout (not `Ty` or repr attributes).
-///
-/// Conservative: returns `false` for anything it cannot prove fully initialized,
-/// including multi-variant enums and SIMD vectors.
-// FIXME: extend to multi-variant enums (per-variant padding analysis needed).
-fn layout_is_noundef<'tcx>(layout: TyAndLayout<'tcx>, cx: &LayoutCx<'tcx>) -> bool {
-    match layout.backend_repr {
-        BackendRepr::Scalar(scalar) => !scalar.is_uninit_valid(),
-        BackendRepr::ScalarPair(a, b) => {
-            // Both halves must be initialized and laid out contiguously.
-            !a.is_uninit_valid() && !b.is_uninit_valid() && fields_cover_layout(layout, cx)
-        }
-        BackendRepr::Memory { .. } => match layout.fields {
-            FieldsShape::Primitive | FieldsShape::Union(_) => false,
-            // Array elements are at stride offsets with no inter-element gaps.
-            FieldsShape::Array { stride: _, count } => {
-                count == 0 || layout_is_noundef(layout.field(cx, 0), cx)
-            }
-            FieldsShape::Arbitrary { .. } => {
-                // With `Variants::Multiple`, `layout.fields` only covers shared
-                // bytes (niche/discriminant); per-variant data is absent, so
-                // full coverage cannot be proven.
-                matches!(layout.variants, Variants::Single { .. })
-                    && fields_cover_layout(layout, cx)
-            }
-        },
-        BackendRepr::SimdVector { .. } | BackendRepr::ScalableVector { .. } => false,
-    }
-}
-
-/// Checks that the fields of `layout` contiguously cover bytes `0..layout.size`
-/// with no padding gaps, and each field is recursively `layout_is_noundef`.
-fn fields_cover_layout<'tcx>(layout: TyAndLayout<'tcx>, cx: &LayoutCx<'tcx>) -> bool {
-    let mut cursor = Size::ZERO;
-    for i in layout.fields.index_by_increasing_offset() {
-        let field = layout.field(cx, i);
-        if field.size == Size::ZERO {
-            continue;
-        }
-        if layout.fields.offset(i) != cursor {
-            return false;
-        }
-        if !layout_is_noundef(field, cx) {
-            return false;
-        }
-        cursor += field.size;
-    }
-    cursor == layout.size
 }
 
 #[tracing::instrument(level = "debug", skip(cx))]
