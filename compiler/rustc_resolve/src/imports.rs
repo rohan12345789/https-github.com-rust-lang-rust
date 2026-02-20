@@ -1036,15 +1036,13 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             match path_res {
                 PathResult::Module(module) => module,
                 PathResult::Indeterminate => return (None, 3),
-                PathResult::NonModule(..) | PathResult::Failed { .. } => {
-                    return (None, 0);
-                }
+                PathResult::NonModule(..) | PathResult::Failed { .. } => return (None, 0),
             }
         };
 
-        let (source, _, bindings, type_ns_only) = match import.kind {
-            ImportKind::Single { source, target, ref decls, type_ns_only, .. } => {
-                (source, target, decls, type_ns_only)
+        let (source, bindings, type_ns_only) = match import.kind {
+            ImportKind::Single { source, ref decls, type_ns_only, .. } => {
+                (source, decls, type_ns_only)
             }
             ImportKind::Glob { .. } => {
                 let import_resolution = ImportResolution {
@@ -1070,7 +1068,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     &import.parent_scope,
                     Some(import),
                 );
-                let pending_binding = match binding_result {
+                let pending_decl = match binding_result {
                     Ok(binding) => {
                         // We need the `target`, `source` can be extracted.
                         let import_decl = this.new_import_decl(binding, import);
@@ -1082,7 +1080,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                         PendingDecl::Pending
                     }
                 };
-                import_decls[ns] = pending_binding;
+                import_decls[ns] = pending_decl;
             }
         });
         let import_resolution = ImportResolution {
@@ -1646,37 +1644,35 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         import: Import<'ra>,
         imported_module: ModuleOrUniformRoot<'ra>,
     ) -> ImportResolutionKind<'ra> {
-        match imported_module {
-            ModuleOrUniformRoot::Module(module) if module != import.parent_scope.module => {
-                let import_bindings = self
-                    .resolutions(module)
-                    .borrow()
-                    .iter()
-                    .filter_map(|(key, resolution)| {
-                        let res = resolution.borrow();
-                        let binding = res.binding()?;
-                        let mut key = *key;
-                        let scope = match key.ident.ctxt.update_unchecked(|ctxt| {
-                            ctxt.reverse_glob_adjust(module.expansion, import.span)
-                        }) {
-                            Some(Some(def)) => self.expn_def_scope(def),
-                            Some(None) => import.parent_scope.module,
-                            None => return None,
-                        };
-                        self.is_accessible_from(binding.vis.get(), scope).then_some((
-                            binding,
-                            key,
-                            res.orig_ident_span,
-                        ))
-                    })
-                    .collect::<Vec<_>>();
-
-                ImportResolutionKind::Glob(import_bindings)
-            }
+        let import_bindings = match imported_module {
+            ModuleOrUniformRoot::Module(module) if module != import.parent_scope.module => self
+                .resolutions(module)
+                .borrow()
+                .iter()
+                .filter_map(|(key, resolution)| {
+                    let res = resolution.borrow();
+                    let decl = res.binding()?;
+                    let mut key = *key;
+                    let scope = match key.ident.ctxt.update_unchecked(|ctxt| {
+                        ctxt.reverse_glob_adjust(module.expansion, import.span)
+                    }) {
+                        Some(Some(def)) => self.expn_def_scope(def),
+                        Some(None) => import.parent_scope.module,
+                        None => return None,
+                    };
+                    self.is_accessible_from(decl.vis.get(), scope).then_some((
+                        decl,
+                        key,
+                        res.orig_ident_span,
+                    ))
+                })
+                .collect::<Vec<_>>(),
 
             // Errors are reported in `write_imports_resolutions`
-            _ => ImportResolutionKind::Glob(vec![]),
-        }
+            _ => vec![],
+        };
+
+        ImportResolutionKind::Glob(import_bindings)
     }
 
     // Miscellaneous post-processing, including recording re-exports,

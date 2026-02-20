@@ -2723,6 +2723,7 @@ mod ref_mut {
             CmRefCell(RefCell::new(value))
         }
 
+        #[track_caller]
         pub(crate) fn borrow_mut_unchecked(&self) -> RefMut<'_, T> {
             self.0.borrow_mut()
         }
@@ -2744,13 +2745,10 @@ mod ref_mut {
             &self,
             r: &Resolver<'ra, 'tcx>,
         ) -> Result<RefMut<'_, T>, BorrowMutError> {
-            let mut_borrow = self.0.try_borrow_mut();
-            // We only check that this is allowed if we actually get the mutable reference.
-            if mut_borrow.is_ok() && r.assert_speculative {
+            if r.assert_speculative {
                 panic!("not allowed to mutably borrow a `CmRefCell` during speculative resolution");
             }
-
-            mut_borrow
+            self.0.try_borrow_mut()
         }
 
         #[track_caller]
