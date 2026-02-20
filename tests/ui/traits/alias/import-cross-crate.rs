@@ -1,6 +1,7 @@
 //@ run-pass
 //@ aux-build:greeter.rs
 
+#![allow(unused_features)]
 #![feature(trait_alias)]
 
 extern crate greeter;

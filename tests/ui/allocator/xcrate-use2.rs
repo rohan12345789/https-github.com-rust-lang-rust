@@ -5,6 +5,7 @@
 //@ aux-build:helper.rs
 //@ no-prefer-dynamic
 
+#![allow(unused_features)]
 #![feature(allocator_api)]
 
 extern crate custom;

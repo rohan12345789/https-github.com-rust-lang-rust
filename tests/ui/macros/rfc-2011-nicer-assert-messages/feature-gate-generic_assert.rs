@@ -4,6 +4,7 @@
 // ignore-tidy-linelength
 //@ run-pass
 
+#![allow(unused_features)]
 #![feature(core_intrinsics, generic_assert)]
 
 use std::fmt::{Debug, Formatter};

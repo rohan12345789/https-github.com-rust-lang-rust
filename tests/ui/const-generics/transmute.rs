@@ -2,6 +2,7 @@
 #![feature(generic_const_exprs)]
 #![feature(transmute_generic_consts)]
 #![allow(incomplete_features)]
+#![allow(unused_features)]
 
 fn ident<const W: usize, const H: usize>(v: [[u32; H]; W]) -> [[u32; H]; W] {
   unsafe {

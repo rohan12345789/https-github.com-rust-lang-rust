@@ -1,4 +1,5 @@
 //@ run-pass
+#![allow(unused_features)]
 #![expect(incomplete_features)]
 #![feature(contracts, cfg_contract_checks, contracts_internals, core_intrinsics)]
 

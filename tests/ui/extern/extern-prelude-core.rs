@@ -1,4 +1,5 @@
 //@ run-pass
+#![allow(unused_features)]
 #![feature(lang_items)]
 #![no_std]
 

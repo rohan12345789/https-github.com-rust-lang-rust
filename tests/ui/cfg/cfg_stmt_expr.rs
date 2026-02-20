@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 #![allow(unused_mut)]
 #![allow(unused_variables)]
+#![allow(unused_features)]
 #![deny(non_snake_case)]
 #![feature(stmt_expr_attributes)]
 

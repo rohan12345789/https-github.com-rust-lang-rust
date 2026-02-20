@@ -3,6 +3,7 @@
 
 #![feature(supertrait_item_shadowing)]
 #![allow(dead_code)]
+#![allow(unused_features)]
 
 mod out_of_scope {
     pub trait Subtrait: super::Supertrait {

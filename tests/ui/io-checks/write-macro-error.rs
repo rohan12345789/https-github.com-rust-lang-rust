@@ -4,6 +4,7 @@
 //@ run-pass
 //@ needs-unwind
 
+#![allow(unused_features)]
 #![feature(io_error_uncategorized)]
 
 use std::fmt;

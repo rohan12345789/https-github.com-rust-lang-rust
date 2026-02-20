@@ -2,6 +2,7 @@
 
 //@ revisions: default nomiropt
 //@[nomiropt]compile-flags: -Z mir-opt-level=0
+#![allow(unused_features)]
 
 #![feature(coroutines, coroutine_trait, stmt_expr_attributes)]
 

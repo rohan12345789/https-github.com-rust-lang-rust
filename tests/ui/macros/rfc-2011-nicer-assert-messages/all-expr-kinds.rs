@@ -5,6 +5,7 @@
 //@ needs-unwind Asserting on contents of error message
 
 #![allow(path_statements, unused_allocation)]
+#![allow(unused_features)]
 #![feature(core_intrinsics, generic_assert)]
 
 macro_rules! test {

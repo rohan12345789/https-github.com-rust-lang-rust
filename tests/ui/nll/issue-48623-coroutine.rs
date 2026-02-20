@@ -1,6 +1,7 @@
 //@ run-pass
 #![allow(path_statements)]
 #![allow(dead_code)]
+#![allow(unused_features)]
 
 #![feature(coroutines, coroutine_trait)]
 

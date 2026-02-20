@@ -1,5 +1,6 @@
 //@ run-rustfix
 
+#![allow(unused_features)]
 #![feature(coroutines, gen_blocks, stmt_expr_attributes)]
 
 fn main() {

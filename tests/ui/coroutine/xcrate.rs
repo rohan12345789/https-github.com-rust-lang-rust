@@ -3,6 +3,7 @@
 //@ aux-build:xcrate.rs
 
 #![feature(coroutines, coroutine_trait)]
+#![allow(unused_features)]
 
 extern crate xcrate;
 

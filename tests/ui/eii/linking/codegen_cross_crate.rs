@@ -6,6 +6,7 @@
 // FIXME: linking on windows (speciifcally mingw) not yet supported, see tracking issue #125418
 //@ ignore-windows
 // Tests whether calling EIIs works with the declaration in another crate.
+#![allow(unused_features)]
 #![feature(extern_item_impls)]
 
 extern crate codegen_cross_crate_other_crate as codegen;

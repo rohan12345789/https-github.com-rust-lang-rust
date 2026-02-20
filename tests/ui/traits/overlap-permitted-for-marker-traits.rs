@@ -3,6 +3,7 @@
 // that is, traits without items. In this case, a type `T` is
 // `MyMarker` if it is either `Debug` or `Display`.
 
+#![allow(unused_features)]
 #![feature(marker_trait_attr)]
 #![feature(negative_impls)]
 

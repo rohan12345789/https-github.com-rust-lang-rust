@@ -3,6 +3,7 @@
 //@ compile-flags: --test -Zpanic_abort_tests
 //@ run-pass
 
+#![allow(unused_features)]
 #![feature(core_intrinsics, generic_assert)]
 
 #[should_panic(expected = "Custom user message")]

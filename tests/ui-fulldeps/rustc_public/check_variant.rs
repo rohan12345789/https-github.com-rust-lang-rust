@@ -7,6 +7,7 @@
 //@ ignore-remote
 //@ edition: 2024
 
+#![allow(unused_features)]
 #![feature(rustc_private)]
 
 extern crate rustc_middle;

@@ -1,5 +1,6 @@
 //@ ignore-backends: gcc
 //@ run-pass
+#![allow(unused_features)]
 
 #![feature(try_trait_v2)]
 #![feature(const_trait_impl)]

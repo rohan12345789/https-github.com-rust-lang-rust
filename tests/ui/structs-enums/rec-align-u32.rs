@@ -1,6 +1,7 @@
 //@ run-pass
 #![allow(dead_code)]
 #![allow(unused_unsafe)]
+#![allow(unused_features)]
 // Issue #2303
 
 #![feature(core_intrinsics, rustc_attrs)]

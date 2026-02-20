@@ -8,6 +8,7 @@
 //@ build-pass (FIXME(62277): could be check-pass?)
 //@ ignore-backends: gcc
 
+#![allow(unused_features)]
 #![feature(panic_unwind)]
 
 // Turn the panic_unwind crate from an explicit into an implicit query:
