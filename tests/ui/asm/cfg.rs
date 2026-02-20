@@ -3,6 +3,7 @@
 //@ revisions: reva revb
 //@ only-x86_64
 //@ run-pass
+//@ reference: asm.attributes.supported-attributes
 #![feature(cfg_select)]
 
 use std::arch::{asm, naked_asm};
