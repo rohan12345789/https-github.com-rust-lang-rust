@@ -3,7 +3,8 @@
 // skip-filecheck
 #![feature(async_drop)]
 #![allow(incomplete_features)]
-use std::{future::AsyncDrop, pin::Pin};
+use std::future::AsyncDrop;
++use std::pin::Pin;
 struct Foo {
     my_resource_handle: usize,
 }
