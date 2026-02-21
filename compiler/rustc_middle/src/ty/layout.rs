@@ -1047,9 +1047,8 @@ where
                         PointerKind::SharedRef { frozen: optimize && ty.is_freeze(tcx, typing_env) }
                     }
                     hir::Mutability::Mut => PointerKind::MutableRef {
-                        unpin: optimize
-                            && ty.is_unpin(tcx, typing_env)
-                            && ty.is_unsafe_unpin(tcx, typing_env),
+                        unpin: optimize && ty.is_unpin(tcx, typing_env),
+                        unsafe_unpin: optimize && ty.is_unsafe_unpin(tcx, typing_env),
                     },
                 };
 
