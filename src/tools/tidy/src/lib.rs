@@ -56,12 +56,10 @@ impl CiInfo {
         let stage0 = parse_stage0_file();
         let Stage0Config { nightly_branch, git_merge_commit_email, .. } = stage0.config;
 
-        let mut info = Self {
-            nightly_branch,
-            git_merge_commit_email,
-            ci_env: CiEnv::current(),
-            base_commit: None,
-        };
+        let ci_env =
+            if tidy_ctx.is_ci_flag_enabled() { CiEnv::GitHubActions } else { CiEnv::current() };
+
+        let mut info = Self { nightly_branch, git_merge_commit_email, ci_env, base_commit: None };
         let base_commit = match get_closest_upstream_commit(None, &info.git_config(), info.ci_env) {
             Ok(Some(commit)) => Some(commit),
             Ok(None) => {
@@ -111,7 +109,7 @@ pub fn files_modified_batch_filter<T>(
     items: &mut Vec<T>,
     pred: impl Fn(&T, &str) -> bool,
 ) {
-    if CiEnv::is_ci() {
+    if ci_info.ci_env.is_running_in_ci() {
         // assume everything is modified on CI because we really don't want false positives there.
         return;
     }

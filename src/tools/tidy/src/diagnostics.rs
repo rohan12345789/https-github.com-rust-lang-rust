@@ -11,11 +11,13 @@ use termcolor::Color;
 pub struct TidyFlags {
     /// Applies style and formatting changes during a tidy run.
     bless: bool,
+    /// CI flag which for emurating CI env.
+    ci: bool,
 }
 
 impl TidyFlags {
-    pub fn new(bless: bool) -> Self {
-        Self { bless }
+    pub fn new(bless: bool, ci: bool) -> Self {
+        Self { bless, ci }
     }
 }
 
@@ -45,6 +47,10 @@ impl TidyCtx {
 
     pub fn is_bless_enabled(&self) -> bool {
         self.tidy_flags.bless
+    }
+
+    pub fn is_ci_flag_enabled(&self) -> bool {
+        self.tidy_flags.ci
     }
 
     pub fn start_check<Id: Into<CheckId>>(&self, id: Id) -> RunningCheck {
