@@ -13,7 +13,7 @@
       let mut _11: *const ();
       let mut _14: usize;
       let mut _15: usize;
-      let mut _24: usize;
+      let mut _26: usize;
       scope 1 {
           debug vp_ctx => _1;
           let _5: *const ();
@@ -27,7 +27,7 @@
                       debug _x => _8;
                   }
                   scope 20 (inlined foo) {
-                      let mut _25: *const [()];
+                      let mut _27: *const [()];
                   }
               }
               scope 18 (inlined slice_from_raw_parts::<()>) {
@@ -50,9 +50,11 @@
                   let _19: std::ptr::NonNull<[u8]>;
                   scope 9 {
                       scope 13 (inlined NonNull::<[u8]>::as_mut_ptr) {
+                          let mut _23: std::ptr::NonNull<u8>;
                           scope 14 (inlined NonNull::<[u8]>::as_non_null_ptr) {
                               scope 15 (inlined NonNull::<[u8]>::cast::<u8>) {
-                                  let mut _23: *mut [u8];
+                                  let mut _24: *mut u8;
+                                  let mut _25: *mut [u8];
                                   scope 16 (inlined NonNull::<[u8]>::as_ptr) {
                                   }
                               }
@@ -114,9 +116,17 @@
       bb4: {
           _19 = copy ((_17 as Ok).0: std::ptr::NonNull<[u8]>);
 -         StorageLive(_23);
+-         StorageLive(_24);
 +         nop;
-          _23 = copy _19 as *mut [u8] (Transmute);
-          _13 = copy _23 as *mut u8 (PtrToPtr);
++         nop;
+          StorageLive(_25);
+          _25 = copy _19 as *mut [u8] (Transmute);
+          _24 = copy _25 as *mut u8 (PtrToPtr);
+          StorageDead(_25);
+          _23 = copy _24 as std::ptr::NonNull<u8> (Transmute);
+-         StorageDead(_24);
++         nop;
+          _13 = copy _23 as *mut u8 (Transmute);
 -         StorageDead(_23);
 +         nop;
           StorageDead(_17);
@@ -129,9 +139,10 @@
           StorageDead(_14);
 -         _12 = copy _13 as *mut () (PtrToPtr);
 -         (*_12) = move _4;
-+         _12 = copy _23 as *mut () (PtrToPtr);
+-         _3 = copy _13 as std::boxed::Box<()> (Transmute);
++         _12 = copy _23 as *mut () (Transmute);
 +         (*_12) = const ();
-          _3 = copy _13 as std::boxed::Box<()> (Transmute);
++         _3 = copy _24 as std::boxed::Box<()> (Transmute);
           StorageDead(_13);
           StorageDead(_12);
           StorageDead(_4);
@@ -147,21 +158,21 @@
 +         nop;
           StorageLive(_7);
           _7 = copy _5;
-          StorageLive(_24);
-          _24 = const 1_usize;
--         _6 = *const [()] from (copy _7, copy _24);
+          StorageLive(_26);
+          _26 = const 1_usize;
+-         _6 = *const [()] from (copy _7, copy _26);
 +         _6 = *const [()] from (copy _5, const 1_usize);
-          StorageDead(_24);
+          StorageDead(_26);
           StorageDead(_7);
           StorageLive(_8);
           StorageLive(_9);
           _9 = copy _6;
-          StorageLive(_25);
--         _25 = copy _9;
+          StorageLive(_27);
+-         _27 = copy _9;
 -         _8 = copy _9 as *mut () (PtrToPtr);
-+         _25 = copy _6;
++         _27 = copy _6;
 +         _8 = copy _5 as *mut () (PtrToPtr);
-          StorageDead(_25);
+          StorageDead(_27);
           StorageDead(_9);
           _0 = const ();
           StorageDead(_8);
