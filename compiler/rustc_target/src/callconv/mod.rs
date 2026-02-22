@@ -869,16 +869,16 @@ where
                 // bytes (niche/discriminant); per-variant data is absent, so
                 // full coverage cannot be proven.
                 matches!(layout.variants, Variants::Single { .. })
-                    && fields_cover_layout(layout, cx)
+                    && fields_are_noundef(layout, cx)
             }
         },
         BackendRepr::SimdVector { .. } | BackendRepr::ScalableVector { .. } => false,
     }
 }
 
-/// Checks that the fields of `layout` contiguously cover bytes `0..layout.size`
-/// with no padding gaps, and each field is recursively `layout_is_noundef`.
-fn fields_cover_layout<'a, Ty, C>(layout: TyAndLayout<'a, Ty>, cx: &C) -> bool
+/// Returns `true` if the fields of `layout` contiguously cover bytes `0..layout.size`
+/// with no padding gaps and each field is recursively `layout_is_noundef`.
+fn fields_are_noundef<'a, Ty, C>(layout: TyAndLayout<'a, Ty>, cx: &C) -> bool
 where
     Ty: TyAbiInterface<'a, C> + Copy,
     C: HasDataLayout,
