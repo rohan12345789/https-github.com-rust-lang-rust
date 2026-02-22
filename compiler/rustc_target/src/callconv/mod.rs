@@ -857,7 +857,11 @@ where
 {
     match layout.backend_repr {
         BackendRepr::Scalar(scalar) => !scalar.is_uninit_valid(),
-        BackendRepr::ScalarPair(..) => fields_cover_layout(layout, cx),
+        BackendRepr::ScalarPair(s1, s2) => {
+            !s1.is_uninit_valid()
+                && !s2.is_uninit_valid()
+                && s1.size(cx) + s2.size(cx) == layout.size
+        }
         BackendRepr::Memory { .. } => match layout.fields {
             FieldsShape::Primitive | FieldsShape::Union(_) => false,
             // Array elements are at stride offsets with no inter-element gaps.
@@ -868,8 +872,7 @@ where
                 // With `Variants::Multiple`, `layout.fields` only covers shared
                 // bytes (niche/discriminant); per-variant data is absent, so
                 // full coverage cannot be proven.
-                matches!(layout.variants, Variants::Single { .. })
-                    && fields_are_noundef(layout, cx)
+                matches!(layout.variants, Variants::Single { .. }) && fields_are_noundef(layout, cx)
             }
         },
         BackendRepr::SimdVector { .. } | BackendRepr::ScalableVector { .. } => false,
