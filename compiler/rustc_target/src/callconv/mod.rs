@@ -802,6 +802,14 @@ impl<'a, Ty> FnAbi<'a, Ty> {
                         // an LLVM aggregate type for this leads to bad optimizations,
                         // so we pick an appropriately sized integer type instead.
                         arg.cast_to(Reg { kind: RegKind::Integer, size });
+                        // `cast_to` creates a `CastTarget` with empty `attrs`, losing
+                        // type validity information. Restore `noundef` from the
+                        // original layout where provable.
+                        if layout_is_noundef(arg.layout, cx) {
+                            if let PassMode::Cast { ref mut cast, .. } = arg.mode {
+                                cast.attrs.set(ArgAttribute::NoUndef);
+                            }
+                        }
                     }
                 }
 
@@ -831,16 +839,6 @@ impl<'a, Ty> FnAbi<'a, Ty> {
                 }
 
                 _ => {}
-            }
-        }
-
-        // `cast_to()` creates a `CastTarget` with empty `attrs`, losing type validity
-        // information. Restore `noundef` from the original layout where provable.
-        for arg in self.args.iter_mut().chain(iter::once(&mut self.ret)) {
-            if let PassMode::Cast { ref mut cast, .. } = arg.mode {
-                if layout_is_noundef(arg.layout, cx) {
-                    cast.attrs.set(ArgAttribute::NoUndef);
-                }
             }
         }
     }
