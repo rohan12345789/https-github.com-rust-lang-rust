@@ -30,8 +30,9 @@ pub struct Struct<W: ?Sized> {
 pub fn eliminates_runtime_check_when_align_1(
     x: &Struct<WrapperWithAlign1<dyn Trait>>,
 ) -> &WrapperWithAlign1<dyn Trait> {
-    // CHECK: load [[USIZE:i[0-9]+]]
+    // CHECK: load [[USIZE:i[0-9]+]], {{.+}} !range [[ALIGN_RANGE:![0-9]+]]
     // CHECK-NOT: llvm.umax
+    // CHECK-NOT: icmp
     // CHECK-NOT: select
     // CHECK: ret
     &x.dst
@@ -42,7 +43,7 @@ pub fn eliminates_runtime_check_when_align_1(
 pub fn does_not_eliminate_runtime_check_when_align_2(
     x: &Struct<WrapperWithAlign2<dyn Trait>>,
 ) -> &WrapperWithAlign2<dyn Trait> {
-    // CHECK: load [[USIZE]]
+    // CHECK: [[X0:%[0-9]+]] = load [[USIZE]], {{.+}} !range [[ALIGN_RANGE]]
     // CHECK: {{icmp|llvm.umax}}
     // CHECK: ret
     &x.dst
@@ -51,7 +52,7 @@ pub fn does_not_eliminate_runtime_check_when_align_2(
 // CHECK-LABEL: @align_load_from_align_of_val
 #[no_mangle]
 pub fn align_load_from_align_of_val(x: &dyn Trait) -> usize {
-    // CHECK: {{%[0-9]+}} = load [[USIZE]], {{.+}} !range [[ALIGN_RANGE:![0-9]+]]
+    // CHECK: {{%[0-9]+}} = load [[USIZE]], {{.+}} !range [[ALIGN_RANGE]]
     core::mem::align_of_val(x)
 }
 
