@@ -30,10 +30,10 @@ use tracing::debug;
 
 use self::create_scope_map::compute_mir_scopes;
 pub(crate) use self::di_builder::DIBuilderExt;
-pub(crate) use self::metadata::build_global_var_di_node;
 use self::metadata::{
     UNKNOWN_COLUMN_NUMBER, UNKNOWN_LINE_NUMBER, file_metadata, spanned_type_di_node, type_di_node,
 };
+pub(crate) use self::metadata::{build_extern_static_di_node, build_global_var_di_node};
 use self::namespace::mangled_name_of_instance;
 use self::utils::{DIB, create_DIArray, is_node_local_to_unit};
 use crate::builder::Builder;
@@ -757,5 +757,117 @@ impl<'ll, 'tcx> DebugInfoCodegenMethods<'tcx> for CodegenCx<'ll, 'tcx> {
                 )
             },
         }
+    }
+}
+
+impl<'ll, 'tcx> CodegenCx<'ll, 'tcx> {
+    /// Creates debug info for an extern function declaration (no body).
+    ///
+    /// Simplified variant of the `dbg_scope_fn` implementation in
+    /// `DebugInfoCodegenMethods`. Skips generics, template parameters,
+    /// and method scope handling that don't apply to foreign declarations.
+    /// The key difference is using `SPFlagZero` instead of `SPFlagDefinition`.
+    ///
+    /// If `llfn` is provided, the DISubprogram will be attached to the LLVM function.
+    ///
+    /// Returns `None` if debug info is not enabled.
+    pub(crate) fn dbg_scope_foreign_fn(
+        &self,
+        instance: Instance<'tcx>,
+        fn_abi: &FnAbi<'tcx, Ty<'tcx>>,
+        llfn: Option<&'ll Value>,
+    ) -> Option<&'ll DIScope> {
+        if self.dbg_cx.is_none() {
+            return None;
+        }
+
+        if self.sess().opts.debuginfo != DebugInfo::Full {
+            return None;
+        }
+
+        let tcx = self.tcx;
+        let def_id = instance.def_id();
+
+        let scope = namespace::item_namespace(
+            self,
+            DefId {
+                krate: def_id.krate,
+                index: tcx.def_key(def_id).parent.expect("dbg_scope_foreign_fn: missing parent?"),
+            },
+        );
+
+        let span = tcx.def_span(def_id);
+        let loc = self.lookup_debug_loc(span.lo());
+        let file_metadata = file_metadata(self, &loc.file);
+
+        let function_type_metadata =
+            create_subroutine_type(self, &self.get_fn_debug_signature(fn_abi));
+
+        let mut name = String::with_capacity(64);
+        type_names::push_item_name(tcx, def_id, false, &mut name);
+
+        let linkage_name = &mangled_name_of_instance(self, instance).name;
+        let linkage_name = if &name == linkage_name { "" } else { linkage_name };
+
+        let scope_line = loc.line;
+
+        let mut flags = DIFlags::FlagPrototyped;
+        if fn_abi.ret.layout.is_uninhabited() {
+            flags |= DIFlags::FlagNoReturn;
+        }
+
+        // Key difference: NO SPFlagDefinition for extern declarations
+        let mut spflags = DISPFlags::SPFlagZero;
+        if self.sess().opts.optimize != config::OptLevel::No {
+            spflags |= DISPFlags::SPFlagOptimized;
+        }
+
+        let template_parameters = create_DIArray(DIB(self), &[]);
+
+        Some(unsafe {
+            llvm::LLVMRustDIBuilderCreateFunction(
+                DIB(self),
+                scope,
+                name.as_c_char_ptr(),
+                name.len(),
+                linkage_name.as_c_char_ptr(),
+                linkage_name.len(),
+                file_metadata,
+                loc.line,
+                function_type_metadata,
+                scope_line,
+                flags,
+                spflags,
+                llfn, // Attach to LLVM function if provided
+                template_parameters,
+                None, // No decl
+            )
+        })
+    }
+
+    /// Builds the function signature for debug info of foreign function declarations.
+    ///
+    /// This is a simplified version of the nested `get_function_signature` in
+    /// `dbg_scope_fn`. The MSVC workaround (bug #42800) is intentionally omitted
+    /// because this method is only used for foreign function declarations.
+    fn get_fn_debug_signature(
+        &self,
+        fn_abi: &FnAbi<'tcx, Ty<'tcx>>,
+    ) -> Vec<Option<&'ll llvm::Metadata>> {
+        if self.sess().opts.debuginfo != DebugInfo::Full {
+            return vec![];
+        }
+
+        let mut signature = Vec::with_capacity(fn_abi.args.len() + 1);
+
+        signature.push(if fn_abi.ret.is_ignore() {
+            None
+        } else {
+            Some(type_di_node(self, fn_abi.ret.layout.ty))
+        });
+
+        signature.extend(fn_abi.args.iter().map(|arg| Some(type_di_node(self, arg.layout.ty))));
+
+        signature
     }
 }

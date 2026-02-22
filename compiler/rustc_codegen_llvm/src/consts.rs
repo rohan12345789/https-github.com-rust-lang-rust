@@ -403,6 +403,20 @@ impl<'ll> CodegenCx<'ll, '_> {
             llvm::set_dllimport_storage_class(g);
         }
 
+        // Handle foreign static items (extern declarations)
+        if self.tcx.is_foreign_item(def_id) {
+            // link_section applies to all targets (e.g., for linker scripts)
+            if fn_attrs.link_section.is_some() {
+                base::set_link_section(g, fn_attrs);
+            }
+
+            // Debug info for extern declarations is BPF-only: BTF requires metadata
+            // for extern statics (ksyms) to resolve them at program load time.
+            if self.tcx.sess.target.arch == Arch::Bpf {
+                debuginfo::build_extern_static_di_node(self, def_id, g);
+            }
+        }
+
         self.instances.borrow_mut().insert(instance, g);
         g
     }
