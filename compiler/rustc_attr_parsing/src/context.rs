@@ -32,6 +32,7 @@ use crate::attributes::dummy::*;
 use crate::attributes::inline::*;
 use crate::attributes::instruction_set::*;
 use crate::attributes::link_attrs::*;
+use crate::attributes::lint::*;
 use crate::attributes::lint_helpers::*;
 use crate::attributes::loop_match::*;
 use crate::attributes::macro_attrs::*;
@@ -141,15 +142,20 @@ attribute_parsers!(
         // tidy-alphabetical-start
         AlignParser,
         AlignStaticParser,
+        AllowParser,
         BodyStabilityParser,
         ConfusablesParser,
         ConstStabilityParser,
+        DenyParser,
         DocParser,
+        ExpectParser,
+        ForbidParser,
         MacroUseParser,
         NakedParser,
         RustcCguTestAttributeParser,
         StabilityParser,
         UsedParser,
+        WarnParser,
         // tidy-alphabetical-end
 
         // tidy-alphabetical-start

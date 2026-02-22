@@ -854,6 +854,31 @@ pub enum AttributeLintKind {
     MalformedDoc,
     ExpectedNoArgs,
     ExpectedNameValue,
+    RenamedLint {
+        name: Symbol,
+        replace: Symbol,
+        suggestion: Span,
+    },
+    DeprecatedLintName {
+        name: Symbol,
+        suggestion: Span,
+        replace: Symbol,
+    },
+    RemovedLint {
+        name: Symbol,
+        reason: String,
+    },
+    UnknownLint {
+        name: Symbol,
+        span: Span,
+        suggestion: Option<(Symbol, bool)>,
+    },
+}
+
+#[derive(Debug, HashStable_Generic)]
+pub enum RenamedLintSuggestion {
+    WithSpan { suggestion: Span },
+    WithoutSpan,
 }
 
 #[derive(Debug)]
