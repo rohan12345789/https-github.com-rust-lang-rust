@@ -3,7 +3,10 @@
 //@ pp-exact:pin-ergonomics-hir.pp
 
 #![feature(pin_ergonomics)]
-#![allow(dead_code, incomplete_features)]
+#![attr = LintAttribute {kind: Allow,
+sub_attrs: [LintAttribute {lint_instances: [LintInstance {lint_name: "dead_code",
+lint_index: 0, kind: NoTool}, LintInstance {lint_name: "incomplete_features",
+lint_index: 1, kind: NoTool}], attr_style: Inner, attr_index: 0}]}]
 extern crate std;
 #[attr = PreludeImport]
 use ::std::prelude::rust_2015::*;

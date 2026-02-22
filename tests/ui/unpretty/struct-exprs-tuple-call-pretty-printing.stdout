@@ -2,8 +2,12 @@
 //@ check-pass
 
 #![feature(min_generic_const_args, adt_const_params)]
-#![expect(incomplete_features)]
-#![allow(dead_code)]
+#![attr = LintAttribute {kind: Expect,
+sub_attrs: [LintAttribute {lint_instances: [LintInstance {lint_name: "incomplete_features",
+lint_index: 0, kind: NoTool}], attr_style: Inner, attr_index: 0}]}]
+#![attr = LintAttribute {kind: Allow,
+sub_attrs: [LintAttribute {lint_instances: [LintInstance {lint_name: "dead_code",
+lint_index: 0, kind: NoTool}], attr_style: Inner, attr_index: 0}]}]
 extern crate std;
 #[attr = PreludeImport]
 use ::std::prelude::rust_2015::*;

@@ -1,13 +1,49 @@
+#![attr = LintAttribute {kind: Allow,
+sub_attrs: [LintAttribute {lint_instances: [LintInstance {lint_name: "unused_imports",
+original_name: "unused", lint_index: 0, kind: NoTool},
+LintInstance {lint_name: "unused_variables", original_name: "unused",
+lint_index: 0, kind: NoTool}, LintInstance {lint_name: "unused_visibilities",
+original_name: "unused", lint_index: 0, kind: NoTool},
+LintInstance {lint_name: "unused_assignments", original_name: "unused",
+lint_index: 0, kind: NoTool}, LintInstance {lint_name: "dead_code",
+original_name: "unused", lint_index: 0, kind: NoTool},
+LintInstance {lint_name: "unused_mut", original_name: "unused", lint_index: 0,
+kind: NoTool}, LintInstance {lint_name: "unreachable_code",
+original_name: "unused", lint_index: 0, kind: NoTool},
+LintInstance {lint_name: "unreachable_patterns", original_name: "unused",
+lint_index: 0, kind: NoTool}, LintInstance {lint_name: "unused_must_use",
+original_name: "unused", lint_index: 0, kind: NoTool},
+LintInstance {lint_name: "unused_unsafe", original_name: "unused",
+lint_index: 0, kind: NoTool}, LintInstance {lint_name: "path_statements",
+original_name: "unused", lint_index: 0, kind: NoTool},
+LintInstance {lint_name: "unused_attributes", original_name: "unused",
+lint_index: 0, kind: NoTool}, LintInstance {lint_name: "unused_macros",
+original_name: "unused", lint_index: 0, kind: NoTool},
+LintInstance {lint_name: "unused_macro_rules", original_name: "unused",
+lint_index: 0, kind: NoTool}, LintInstance {lint_name: "unused_allocation",
+original_name: "unused", lint_index: 0, kind: NoTool},
+LintInstance {lint_name: "unused_doc_comments", original_name: "unused",
+lint_index: 0, kind: NoTool}, LintInstance {lint_name: "unused_extern_crates",
+original_name: "unused", lint_index: 0, kind: NoTool},
+LintInstance {lint_name: "unused_features", original_name: "unused",
+lint_index: 0, kind: NoTool}, LintInstance {lint_name: "unused_labels",
+original_name: "unused", lint_index: 0, kind: NoTool},
+LintInstance {lint_name: "unused_parens", original_name: "unused",
+lint_index: 0, kind: NoTool}, LintInstance {lint_name: "unused_braces",
+original_name: "unused", lint_index: 0, kind: NoTool},
+LintInstance {lint_name: "redundant_semicolons", original_name: "unused",
+lint_index: 0, kind: NoTool}, LintInstance {lint_name: "map_unit_fn",
+original_name: "unused", lint_index: 0, kind: NoTool}], attr_style: Inner,
+attr_index: 0}]}]
+extern crate std;
+#[attr = PreludeImport]
+use ::std::prelude::rust_2015::*;
 //@ pretty-compare-only
 //@ pretty-mode:hir
 //@ pp-exact:hir-lifetimes.pp
 
 // This tests the pretty-printing of lifetimes in lots of ways.
 
-#![allow(unused)]
-extern crate std;
-#[attr = PreludeImport]
-use ::std::prelude::rust_2015::*;
 
 struct Foo<'a> {
     x: &'a u32,

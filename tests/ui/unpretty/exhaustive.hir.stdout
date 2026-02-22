@@ -29,7 +29,9 @@
 #![feature(try_blocks)]
 #![feature(try_blocks_heterogeneous)]
 #![feature(yeet_expr)]
-#![allow(incomplete_features)]
+#![attr = LintAttribute {kind: Allow,
+sub_attrs: [LintAttribute {lint_instances: [LintInstance {lint_name: "incomplete_features",
+lint_index: 0, kind: NoTool}], attr_style: Inner, attr_index: 0}]}]
 extern crate std;
 #[attr = PreludeImport]
 use std::prelude::rust_2024::*;
@@ -54,7 +56,10 @@ use self::prelude::*;
      * inner multi-line doc comment
      */
 #[doc = "inner doc attribute"]
-#[allow(dead_code, unused_variables)]
+#[attr = LintAttribute {kind: Allow,
+sub_attrs: [LintAttribute {lint_instances: [LintInstance {lint_name: "dead_code",
+lint_index: 0, kind: NoTool}, LintInstance {lint_name: "unused_variables",
+lint_index: 1, kind: NoTool}], attr_style: Inner, attr_index: 0}]}]
 #[attr = NoStd]
 mod attributes {
 
@@ -64,7 +69,10 @@ mod attributes {
      */
     #[doc = "outer doc attribute"]
     #[doc = "macro"]
-    #[allow()]
+    #[attr = LintAttribute {kind: Allow,
+    sub_attrs: [LintAttribute {lint_instances: [],
+    attr_style: Outer,
+    attr_index: 0}]}]
     #[attr = Repr {reprs: [ReprC]}]
     struct Struct;
 }
@@ -227,9 +235,15 @@ mod expressions {
         { }
         unsafe { }
         'a: { }
-        #[allow()]
+        #[attr = LintAttribute {kind: Allow,
+        sub_attrs: [LintAttribute {lint_instances: [],
+        attr_style: Outer,
+        attr_index: 0}]}]
         { }
-        #[allow()]
+        #[attr = LintAttribute {kind: Allow,
+        sub_attrs: [LintAttribute {lint_instances: [],
+        attr_style: Inner,
+        attr_index: 0}]}]
         { }
     }
 
@@ -259,9 +273,20 @@ mod expressions {
         type_ascribe!({ from_output(()) }, Option<_>);
         type_ascribe!({
                 from_output(match branch(None) {
-                        Break {  0: residual } => #[allow(unreachable_code)]
+                        Break {  0: residual } =>
+                            #[attr = LintAttribute {kind: Allow,
+                            sub_attrs: [LintAttribute {lint_instances: [LintInstance {lint_name: "unreachable_code",
+                            lint_index: 0,
+                            kind: NoTool}],
+                            attr_style: Outer,
+                            attr_index: 0}]}]
                             break from_residual(residual),
-                        Continue {  0: val } => #[allow(unreachable_code)]
+                        Continue {  0: val } => #[attr = LintAttribute {kind: Allow,
+                            sub_attrs: [LintAttribute {lint_instances: [LintInstance {lint_name: "unreachable_code",
+                            lint_index: 0,
+                            kind: NoTool}],
+                            attr_style: Outer,
+                            attr_index: 0}]}]
                             val,
                     })
             }, Option<String>)
@@ -383,9 +408,19 @@ mod expressions {
     fn expr_try() {
         let expr;
         match branch(expr) {
-            Break {  0: residual } => #[allow(unreachable_code)]
+            Break {  0: residual } => #[attr = LintAttribute {kind: Allow,
+                sub_attrs: [LintAttribute {lint_instances: [LintInstance {lint_name: "unreachable_code",
+                lint_index: 0,
+                kind: NoTool}],
+                attr_style: Outer,
+                attr_index: 0}]}]
                 return from_residual(residual),
-            Continue {  0: val } => #[allow(unreachable_code)]
+            Continue {  0: val } => #[attr = LintAttribute {kind: Allow,
+                sub_attrs: [LintAttribute {lint_instances: [LintInstance {lint_name: "unreachable_code",
+                lint_index: 0,
+                kind: NoTool}],
+                attr_style: Outer,
+                attr_index: 0}]}]
                 val,
         };
     }
