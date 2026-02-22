@@ -1,29 +1,33 @@
-//! Generates lookup tables for mapping a `char` to its uppercase or
+//! Generates lookup tables (LUTs) for mapping a `char` to its uppercase or
 //! lowercase equivalent(s).
 //!
-//! The first table, `LOWERCASE_TABLE` (respectively `UPPERCASE_TABLE`), is a
-//! sorted array of `(char, u32)` pairs. The case-mapping for a character is
-//! found by binary search.
+//! The LUT is split into two levels:
 //!
-//! If a character expands to multiple characters upon case-folding, the value
-//! in the LUT is actually an index into a second LUT, `LOWERCASE_TABLE_MULTI`
-//! (respectively `UPPERCASE_TABLE_MULTI`). This is signalled by the 22nd bit
-//! of the value being set; since all Unicode code points are less than
-//! 0x110000, this bit is free for us to use.
+//! The 1st level LUT is simply a slice of `PlaneLut`s. The correct `PlaneLut`
+//! is found by decomposing the input character into its plane and position
+//! (upper 16 bits and lower 16 bits, respectively), and using the plane as the
+//! index.
+//!
+//! The 2nd level LUT is a sorted slice of (position, mapping) pairs.
+//! The correct mapping is found by binary search.
+//!
+//! Splitting the LUT into two levels allows us to cut the size of the LUT in
+//! half, since we do not need to store the upper 16 bits of every element in
+//! the LUT.
+//!
+//! We further save space by using separate 2nd-level tables for characters that
+//! map to a single codepoint and characters that map to multiple codepoints, so
+//! we only pay the extra storage cost for characters that actually need it.
 
-use std::char;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use crate::fmt_helpers::CharEscape;
+use crate::fmt_helpers::Hex;
 use crate::{UnicodeData, fmt_list};
-
-const INDEX_MASK: u32 = 1 << 22;
 
 pub(crate) fn generate_case_mapping(data: &UnicodeData) -> (String, [usize; 2]) {
     let mut file = String::new();
 
-    write!(file, "const INDEX_MASK: u32 = 0x{INDEX_MASK:x};").unwrap();
     file.push_str("\n\n");
     file.push_str(HEADER.trim_start());
     file.push('\n');
@@ -35,94 +39,159 @@ pub(crate) fn generate_case_mapping(data: &UnicodeData) -> (String, [usize; 2]) 
     (file, [lower_size, upper_size])
 }
 
+fn decompose(c: u32) -> (u16, u16) {
+    let plane = (c >> 16) as u16;
+    let pos = c as u16;
+    (plane, pos)
+}
+
+#[derive(Debug, Default, Clone)]
+struct Plane {
+    singles: Vec<(Hex<u16>, Hex<u16>)>,
+    multis: Vec<(Hex<u16>, [Hex<u16>; 3])>,
+}
+impl Plane {
+    fn size(&self) -> usize {
+        size_of_val(self.singles.as_slice()) + size_of_val(self.multis.as_slice())
+    }
+
+    fn print(&self) -> String {
+        let mut out = String::new();
+        _ = writeln!(out, "    Plane {{");
+
+        _ = writeln!(
+            out,
+            "        // {} entries, {} bytes",
+            self.singles.len(),
+            size_of_val(self.singles.as_slice())
+        );
+        _ = writeln!(out, "        singles: &[");
+        for line in fmt_list(&self.singles).trim().lines() {
+            _ = writeln!(out, "            {}", line.trim());
+        }
+        _ = writeln!(out, "        ],");
+
+        _ = writeln!(
+            out,
+            "        // {} entries, {} bytes",
+            self.multis.len(),
+            size_of_val(self.multis.as_slice())
+        );
+        _ = writeln!(out, "        multis: &[");
+        for line in fmt_list(&self.multis).trim().lines() {
+            _ = writeln!(out, "            {}", line.trim());
+        }
+        _ = writeln!(out, "        ],");
+
+        _ = write!(out, "    }}");
+        out
+    }
+}
+
 fn generate_tables(case: &str, data: &BTreeMap<u32, [u32; 3]>) -> (String, usize) {
-    let mut mappings = Vec::with_capacity(data.len());
-    let mut multis = Vec::new();
+    let mut planes = vec![Plane::default(); 17];
 
-    for (&key, &[a, b, c]) in data.iter() {
-        let key = char::from_u32(key).unwrap();
-
-        if key.is_ascii() {
+    for (&key, &mapped) in data.iter() {
+        if key < 0x80 {
             continue;
         }
 
-        let value = if b == 0 && c == 0 {
-            a
-        } else {
-            multis.push([
-                CharEscape(char::from_u32(a).unwrap()),
-                CharEscape(char::from_u32(b).unwrap()),
-                CharEscape(char::from_u32(c).unwrap()),
-            ]);
+        let (key_plane, key_pos) = decompose(key);
+        let plane = &mut planes[key_plane as usize];
 
-            INDEX_MASK | (u32::try_from(multis.len()).unwrap() - 1)
-        };
-
-        mappings.push((CharEscape(key), value));
+        match mapped {
+            [c, 0, 0] => {
+                let (mapped_plane, mapped_pos) = decompose(c);
+                assert_eq!(
+                    mapped_plane, key_plane,
+                    "Case-mapping a character should not change its plane"
+                );
+                plane.singles.push((Hex(key_pos), Hex(mapped_pos)));
+            }
+            _ => {
+                let mapped_multis = mapped.map(|c| {
+                    let (mapped_plane, mapped_pos) = decompose(c);
+                    assert_eq!(
+                        mapped_plane, key_plane,
+                        "Case-mapping a character should not change its plane"
+                    );
+                    Hex(mapped_pos)
+                });
+                plane.multis.push((Hex(key_pos), mapped_multis));
+            }
+        }
     }
 
+    for plane in &planes {
+        assert!(plane.singles.is_sorted_by_key(|&(p, _)| p));
+        assert!(plane.multis.is_sorted_by_key(|&(p, _)| p));
+    }
+
+    let planes = planes.into_iter().filter(|plane| plane.size() > 0).collect::<Vec<_>>();
+
+    let size = planes.iter().map(|plane| plane.size()).sum();
     let mut tables = String::new();
-    let mut size = 0;
-
-    size += size_of_val(mappings.as_slice());
-    write!(
-        tables,
-        "static {}CASE_TABLE: &[(char, u32); {}] = &[{}];",
-        case,
-        mappings.len(),
-        fmt_list(mappings),
-    )
-    .unwrap();
-
-    tables.push_str("\n\n");
-
-    size += size_of_val(multis.as_slice());
-    write!(
-        tables,
-        "static {}CASE_TABLE_MULTI: &[[char; 3]; {}] = &[{}];",
-        case,
-        multis.len(),
-        fmt_list(multis),
-    )
-    .unwrap();
+    _ = writeln!(tables, "static {case}CASE_PLANES: [Plane; {}] = [", planes.len());
+    for plane in planes {
+        _ = writeln!(tables, "{},", plane.print());
+    }
+    _ = writeln!(tables, "];");
 
     (tables, size)
 }
 
 static HEADER: &str = r"
-pub fn to_lower(c: char) -> [char; 3] {
-    if c.is_ascii() {
-        [(c as u8).to_ascii_lowercase() as char, '\0', '\0']
-    } else {
-        LOWERCASE_TABLE
-            .binary_search_by(|&(key, _)| key.cmp(&c))
-            .map(|i| {
-                // SAFETY: i is the result of the binary search
-                let u = unsafe { LOWERCASE_TABLE.get_unchecked(i) }.1;
-                char::from_u32(u).map(|c| [c, '\0', '\0']).unwrap_or_else(|| {
-                    // SAFETY: Index comes from statically generated table
-                    unsafe { *LOWERCASE_TABLE_MULTI.get_unchecked((u & (INDEX_MASK - 1)) as usize) }
-                })
-            })
-            .unwrap_or([c, '\0', '\0'])
+struct Plane {
+    singles: &'static [(u16, u16)],
+    multis: &'static [(u16, [u16; 3])],
+}
+
+fn decompose(c: char) -> (u16, u16) {
+    let c = c as u32;
+    let plane = (c >> 16) as u16;
+    let pos = c as u16;
+    (plane, pos)
+}
+
+unsafe fn compose(plane: u16, pos: u16) -> char {
+    // SAFETY: The caller must ensure that the resulting code point is a valid Unicode scalar value.
+    unsafe { char::from_u32_unchecked(((plane as u32) << 16) | (pos as u32)) }
+}
+
+fn lookup(key: char, ascii: char, planes: &[Plane]) -> [char; 3] {
+    if key.is_ascii() {
+        return [ascii, '\0', '\0'];
     }
+
+    let (key_plane, key_pos) = decompose(key);
+    let Some(plane) = planes.get(key_plane as usize) else {
+        return [key, '\0', '\0'];
+    };
+
+    if let Ok(idx) = plane.singles.binary_search_by_key(&key_pos, |&(p, _)| p) {
+        // SAFETY: binary search guarantees that the index is in bounds.
+        let &(_, mapped_pos) = unsafe { plane.singles.get_unchecked(idx) };
+        // SAFETY: Table data are guaranteed to be valid Unicode.
+        let mapped_char = unsafe { compose(key_plane, mapped_pos) };
+        return [mapped_char, '\0', '\0'];
+    };
+
+    if let Ok(idx) = plane.multis.binary_search_by_key(&key_pos, |&(p, _)| p) {
+        // SAFETY: binary search guarantees that the index is in bounds.
+        let &(_, mapped_multis) = unsafe { plane.multis.get_unchecked(idx) };
+        // SAFETY: Table data are guaranteed to be valid Unicode.
+        let mapped_chars = mapped_multis.map(|c| unsafe { compose(key_plane, c) });
+        return mapped_chars;
+    };
+
+    [key, '\0', '\0']
+}
+
+pub fn to_lower(c: char) -> [char; 3] {
+    lookup(c, c.to_ascii_lowercase(), &LOWERCASE_PLANES)
 }
 
 pub fn to_upper(c: char) -> [char; 3] {
-    if c.is_ascii() {
-        [(c as u8).to_ascii_uppercase() as char, '\0', '\0']
-    } else {
-        UPPERCASE_TABLE
-            .binary_search_by(|&(key, _)| key.cmp(&c))
-            .map(|i| {
-                // SAFETY: i is the result of the binary search
-                let u = unsafe { UPPERCASE_TABLE.get_unchecked(i) }.1;
-                char::from_u32(u).map(|c| [c, '\0', '\0']).unwrap_or_else(|| {
-                    // SAFETY: Index comes from statically generated table
-                    unsafe { *UPPERCASE_TABLE_MULTI.get_unchecked((u & (INDEX_MASK - 1)) as usize) }
-                })
-            })
-            .unwrap_or([c, '\0', '\0'])
-    }
+    lookup(c, c.to_ascii_uppercase(), &UPPERCASE_PLANES)
 }
 ";
