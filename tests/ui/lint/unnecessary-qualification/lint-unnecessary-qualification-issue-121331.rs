@@ -2,6 +2,7 @@
 //@ edition:2021
 #![deny(unused_qualifications)]
 #![deny(unused_imports)]
+#![allow(unused_features)]
 #![feature(coroutines, coroutine_trait)]
 
 use std::ops::{

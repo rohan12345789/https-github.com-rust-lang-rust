@@ -7,6 +7,7 @@
 //@ [borrowck] check-fail
 
 #![allow(dropping_references)]
+#![allow(unused_features)]
 #![feature(super_let, stmt_expr_attributes)]
 
 use std::convert::identity;

@@ -3,6 +3,7 @@
 //@ run-pass
 
 #![allow(deprecated)]
+#![allow(unused_features)]
 #![feature(core_intrinsics)]
 
 //@ aux-build:typeid-consistency-aux1.rs

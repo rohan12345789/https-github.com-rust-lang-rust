@@ -6,6 +6,7 @@
 //@ ignore-remote
 //@ edition: 2021
 
+#![allow(unused_features)]
 #![feature(rustc_private)]
 
 

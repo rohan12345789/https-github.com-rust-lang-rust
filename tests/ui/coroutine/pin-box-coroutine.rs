@@ -1,5 +1,6 @@
 //@ run-pass
 
+#![allow(unused_features)]
 #![feature(coroutines, coroutine_trait, stmt_expr_attributes)]
 
 use std::ops::Coroutine;

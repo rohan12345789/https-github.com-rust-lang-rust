@@ -9,6 +9,7 @@
 #![feature(rustc_attrs)]
 #![feature(stmt_expr_attributes)]
 #![allow(dead_code)]
+#![allow(unused_features)]
 
 // These are expected to require codegen.
 #![rustc_partition_codegened(module="struct_point-point", cfg="cfail2")]

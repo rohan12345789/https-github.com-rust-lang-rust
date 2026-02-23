@@ -7,6 +7,7 @@
 
 #![feature(async_drop, impl_trait_in_assoc_type)]
 #![allow(incomplete_features, dead_code)]
+#![allow(unused_features)]
 
 //@ edition: 2021
 

@@ -5,6 +5,7 @@
 #![feature(stmt_expr_attributes)]
 #![feature(async_iterator)]
 #![allow(dead_code)]
+#![allow(unused_features)]
 
 // make sure that other attributes e.g. `optimize` can be applied to gen blocks and functions
 

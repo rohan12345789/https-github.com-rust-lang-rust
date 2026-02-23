@@ -5,6 +5,7 @@
 //@ ignore-cross-compile
 //@ ignore-remote
 
+#![allow(unused_features)]
 #![feature(rustc_private)]
 #![feature(ascii_char, ascii_char_variants)]
 

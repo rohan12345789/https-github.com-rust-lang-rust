@@ -3,6 +3,7 @@
 #![feature(core_intrinsics)]
 #![feature(const_type_name)]
 #![allow(dead_code)]
+#![allow(unused_features)]
 
 const fn type_name_wrapper<T>(_: &T) -> &'static str {
     const { core::intrinsics::type_name::<T>() }

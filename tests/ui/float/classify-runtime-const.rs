@@ -6,6 +6,7 @@
 
 // This tests the float classification functions, for regular runtime code and for const evaluation.
 
+#![allow(unused_features)]
 #![feature(f16)]
 #![feature(f128)]
 

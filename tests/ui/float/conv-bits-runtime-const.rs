@@ -7,6 +7,7 @@
 #![feature(f128)]
 #![feature(cfg_target_has_reliable_f16_f128)]
 #![allow(unused_macro_rules)]
+#![allow(unused_features)]
 // expect the unexpected (`target_has_reliable_*` are not "known" configs since they are unstable)
 #![expect(unexpected_cfgs)]
 

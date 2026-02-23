@@ -1,6 +1,7 @@
 // https://github.com/rust-lang/rust/issues/61894
 //@ run-pass
 
+#![allow(unused_features)]
 #![feature(core_intrinsics)]
 
 use std::any::type_name;

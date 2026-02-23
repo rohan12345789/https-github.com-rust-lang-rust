@@ -19,6 +19,7 @@
 //@ aux-build: line-tables-only-helper.rs
 
 #![feature(backtrace_frames)]
+#![allow(unused_features)]
 
 extern crate line_tables_only_helper;
 

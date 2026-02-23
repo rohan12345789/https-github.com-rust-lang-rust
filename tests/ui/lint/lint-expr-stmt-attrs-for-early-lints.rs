@@ -1,5 +1,6 @@
 //@ run-pass
 
+#![allow(unused_features)]
 #![feature(stmt_expr_attributes)]
 #![deny(unused_parens)]
 

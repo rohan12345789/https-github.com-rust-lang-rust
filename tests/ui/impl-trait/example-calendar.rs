@@ -1,5 +1,6 @@
 //@ run-pass
 
+#![allow(unused_features)]
 #![feature(fn_traits,
            step_trait,
            unboxed_closures,

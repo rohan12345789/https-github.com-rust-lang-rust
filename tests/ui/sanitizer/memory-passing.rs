@@ -15,6 +15,7 @@
 
 #![feature(core_intrinsics)]
 #![allow(invalid_value)]
+#![allow(unused_features)]
 #![no_main]
 
 use std::hint::black_box;

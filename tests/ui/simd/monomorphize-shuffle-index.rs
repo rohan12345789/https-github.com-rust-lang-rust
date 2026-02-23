@@ -11,6 +11,7 @@
     generic_const_exprs
 )]
 #![allow(incomplete_features)]
+#![allow(unused_features)]
 
 #[path = "../../auxiliary/minisimd.rs"]
 mod minisimd;

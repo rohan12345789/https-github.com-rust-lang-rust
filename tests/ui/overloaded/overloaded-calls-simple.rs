@@ -1,5 +1,6 @@
 //@ run-pass
 
+#![allow(unused_features)]
 #![feature(lang_items, unboxed_closures, fn_traits)]
 
 struct S1 {

@@ -1,6 +1,7 @@
 //@ run-pass
 #![allow(unused_variables)]
 #![allow(overflowing_literals)]
+#![allow(unused_features)]
 
 //@ needs-subprocess
 //@ ignore-fuchsia must translate zircon signal to SIGILL, FIXME (#58590)

@@ -1,5 +1,6 @@
 //@ run-pass
 
+#![allow(unused_features)]
 #![feature(core_intrinsics, rustc_attrs)]
 
 #[cfg(any(

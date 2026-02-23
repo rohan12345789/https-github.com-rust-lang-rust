@@ -8,6 +8,7 @@
 
 #![feature(macro_metavar_expr)]
 #![allow(incomplete_features)]
+#![allow(unused_features)]
 
 extern crate metavar_2018;
 

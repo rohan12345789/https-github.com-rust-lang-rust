@@ -14,6 +14,7 @@
 //@ [merge_4] run-pass
 
 #![allow(incomplete_features)]
+#![allow(unused_features)]
 #![feature(raw_dylib_elf)]
 #![feature(native_link_modifiers_as_needed)]
 

@@ -3,6 +3,7 @@
 
 //@ aux-build:xcrate.rs
 
+#![allow(unused_features)]
 #![feature(decl_macro)]
 
 extern crate xcrate;
