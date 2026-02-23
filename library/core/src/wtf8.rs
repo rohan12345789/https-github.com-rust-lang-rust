@@ -438,10 +438,8 @@ impl Wtf8 {
         if index == 0 {
             return true;
         }
-        match self.bytes.get(index) {
-            None => index == self.len(),
-            Some(&b) => (b as i8) >= -0x40,
-        }
+
+        if index >= self.len() { index == self.len() } else { self.bytes[index] as i8 >= -0x40 }
     }
 
     /// Verify that `index` is at the edge of either a valid UTF-8 codepoint
