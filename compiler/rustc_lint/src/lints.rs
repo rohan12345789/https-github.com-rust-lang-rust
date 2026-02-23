@@ -3869,3 +3869,7 @@ pub(crate) struct UnreachableCfgSelectPredicateWildcard {
     #[label("always matches")]
     pub wildcard_span: Span,
 }
+
+#[derive(LintDiagnostic)]
+#[diag("this function could have the attribute #[rustc_panic_entrypoint]")]
+pub(crate) struct MissingPanicEntrypoint;

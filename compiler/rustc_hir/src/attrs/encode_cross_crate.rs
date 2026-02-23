@@ -158,6 +158,7 @@ impl AttributeKind {
             RustcObjectLifetimeDefault => No,
             RustcOffloadKernel => Yes,
             RustcOutlives => No,
+            RustcPanicEntrypoint => No,
             RustcParenSugar(..) => No,
             RustcPassByValue(..) => Yes,
             RustcPassIndirectlyInNonRusticAbis(..) => No,
