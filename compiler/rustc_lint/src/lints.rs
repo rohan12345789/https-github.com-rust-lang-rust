@@ -3869,3 +3869,20 @@ pub(crate) struct UnreachableCfgSelectPredicateWildcard {
     #[label("always matches")]
     pub wildcard_span: Span,
 }
+
+#[derive(LintDiagnostic)]
+#[diag("unknown or malformed `on_move` attribute")]
+#[help("only `message` and `label` are allowed as options")]
+pub(crate) struct OnMoveMalformedAttr;
+
+#[derive(LintDiagnostic)]
+#[diag("unknown parameter `{$name}`")]
+#[help("expect `Self` as format argument")]
+pub(crate) struct OnMoveMalformedFormatLiterals {
+    pub name: Symbol,
+}
+
+#[derive(LintDiagnostic)]
+#[diag("expected a literal or missing delimiter")]
+#[help("only literals are allowed as values of `message` and `label`, separated by a comma")]
+pub(crate) struct OnMoveMalformedAttrExpectedLiteralOrDelimiter;

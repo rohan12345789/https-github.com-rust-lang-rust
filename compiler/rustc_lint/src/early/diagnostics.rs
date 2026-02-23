@@ -446,5 +446,15 @@ pub fn decorate_attribute_lint(
         &AttributeLintKind::ExpectedNoArgs => lints::ExpectedNoArgs.decorate_lint(diag),
 
         &AttributeLintKind::ExpectedNameValue => lints::ExpectedNameValue.decorate_lint(diag),
+
+        &AttributeLintKind::OnMoveMalformedAttr => lints::OnMoveMalformedAttr.decorate_lint(diag),
+
+        &AttributeLintKind::OnMoveMalformedFormatLiterals { name } => {
+            lints::OnMoveMalformedFormatLiterals { name }.decorate_lint(diag)
+        }
+
+        &AttributeLintKind::OnMoveMalformedAttrExpectedLiteralOrDelimiter => {
+            lints::OnMoveMalformedAttrExpectedLiteralOrDelimiter.decorate_lint(diag)
+        }
     }
 }
