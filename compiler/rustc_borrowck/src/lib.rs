@@ -2001,9 +2001,7 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
         //
         // 1. Move of `a.b.c`, use of `a.b.c`
         // 2. Move of `a.b.c`, use of `a.b.c.d` (without first reinitializing `a.b.c.d`)
-        // 3. Uninitialized `(a.b.c: &_)`, use of `*a.b.c`; note that with
-        //    partial initialization support, one might have `a.x`
-        //    initialized but not `a.b`.
+        // 3. Uninitialized `(a.b.c: &_)`, use of `*a.b.c`
         //
         // OK scenarios:
         //
@@ -2202,6 +2200,8 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
         debug!("check_if_assigned_path_is_moved place: {:?}", place);
 
         // None case => assigning to `x` does not require `x` be initialized.
+        let tcx = self.infcx.tcx;
+        let partial_init_nodrop_types = tcx.features().partial_init_nodrop_types();
         for (place_base, elem) in place.iter_projections().rev() {
             match elem {
                 ProjectionElem::Index(_/*operand*/) |
@@ -2236,7 +2236,6 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                     // if type of `P` has a dtor, then
                     // assigning to `P.f` requires `P` itself
                     // be already initialized
-                    let tcx = self.infcx.tcx;
                     let base_ty = place_base.ty(self.body(), tcx).ty;
                     match base_ty.kind() {
                         ty::Adt(def, _) if def.has_dtor(tcx) => {
@@ -2248,6 +2247,9 @@ impl<'a, 'tcx> MirBorrowckCtxt<'a, '_, 'tcx> {
                             // recur further)
                             break;
                         }
+
+                        ty::Adt(def, _) if partial_init_nodrop_types && !def.has_dtor(tcx) => {}
+                        ty::Tuple(..) if partial_init_nodrop_types => {}
 
                         // Once `let s; s.x = V; read(s.x);`,
                         // is allowed, remove this match arm.

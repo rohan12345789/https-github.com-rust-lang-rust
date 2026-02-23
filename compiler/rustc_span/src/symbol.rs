@@ -1473,6 +1473,7 @@ symbols! {
         param_attrs,
         parent_label,
         partial_cmp,
+        partial_init_nodrop_types,
         partial_ord,
         passes,
         pat,
