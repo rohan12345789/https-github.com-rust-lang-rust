@@ -43,8 +43,8 @@ use rustc_middle::{bug, span_bug};
 use rustc_session::config::CrateType;
 use rustc_session::lint;
 use rustc_session::lint::builtin::{
-    CONFLICTING_REPR_HINTS, INVALID_DOC_ATTRIBUTES, MISPLACED_DIAGNOSTIC_ATTRIBUTES,
-    UNUSED_ATTRIBUTES,
+    CONFLICTING_REPR_HINTS, INVALID_DOC_ATTRIBUTES, MALFORMED_DIAGNOSTIC_ATTRIBUTES,
+    MISPLACED_DIAGNOSTIC_ATTRIBUTES, UNUSED_ATTRIBUTES,
 };
 use rustc_session::parse::feature_err;
 use rustc_span::edition::Edition;
@@ -72,6 +72,38 @@ struct DiagnosticOnConstOnlyForTraitImpls {
 struct DiagnosticOnConstOnlyForNonConstTraitImpls {
     #[label("this is a const trait impl")]
     item_span: Span,
+}
+
+#[derive(LintDiagnostic)]
+#[diag("`#[diagnostic::on_unknown_item]` can only be applied to `use` statements")]
+struct DiagnosticOnUnknownItemOnlyForImports;
+
+#[derive(LintDiagnostic)]
+#[diag("malformed `#[diagnostic::on_unknown_item]` attribute")]
+#[help("at least one of the following options is required: `message`, `label` or `note`")]
+pub(crate) struct MalformedOnUnknownItemAttr {
+    #[label("the `#[diagnostic::on_unknown_item]` attribute expects at least one option")]
+    pub span: Span,
+}
+
+#[derive(LintDiagnostic)]
+#[diag("`{$option_name}` is ignored due to previous definition of `{$option_name}`")]
+#[help("consider removing the second `{$option_name}` as it is ignored anyway")]
+pub(crate) struct IgnoredDiagnosticOption {
+    pub option_name: &'static str,
+    #[label("`{$option_name}` is already declared here")]
+    pub span: Span,
+    #[label("`{$option_name}` is first declared here")]
+    pub prev_span: Span,
+}
+
+#[derive(LintDiagnostic)]
+#[diag("unknown option `{$option_name}` for the `#[diagnostic::on_unknown_item]` attribute")]
+#[help("only `message`, `note` and `label` are allowed as options")]
+pub(crate) struct UnknownOptionForOnUnknownItemAttr {
+    pub option_name: String,
+    #[label("`{$option_name}` is an invalid option")]
+    pub span: Span,
 }
 
 fn target_from_impl_item<'tcx>(tcx: TyCtxt<'tcx>, impl_item: &hir::ImplItem<'_>) -> Target {
@@ -390,6 +422,9 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
                         [sym::diagnostic, sym::on_const, ..] => {
                             self.check_diagnostic_on_const(attr.span(), hir_id, target, item)
                         }
+                        [sym::diagnostic, sym::on_unknown_item, ..] => {
+                            self.check_diagnostic_on_unknown_item(attr.span(), hir_id, target, attr)
+                        }
                         [sym::autodiff_forward, ..] | [sym::autodiff_reverse, ..] => {
                             self.check_autodiff(hir_id, attr, span, target)
                         }
@@ -614,6 +649,78 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
                 hir_id,
                 attr_span,
                 DiagnosticOnUnimplementedOnlyForTraits,
+            );
+        }
+    }
+
+    /// Checks if `#[diagnostic::on_unknown_item]` is applied to an import definition
+    fn check_diagnostic_on_unknown_item(
+        &self,
+        attr_span: Span,
+        hir_id: HirId,
+        target: Target,
+        attr: &Attribute,
+    ) {
+        if !matches!(target, Target::Use) {
+            self.tcx.emit_node_span_lint(
+                MISPLACED_DIAGNOSTIC_ATTRIBUTES,
+                hir_id,
+                attr_span,
+                DiagnosticOnUnknownItemOnlyForImports,
+            );
+        }
+        if let Some(meta) = attr.meta_item_list() {
+            let mut message = None;
+            let mut label = None;
+            for item in meta {
+                if item.has_name(sym::message) {
+                    if let Some(message_span) = message {
+                        self.tcx.emit_node_span_lint(
+                            MALFORMED_DIAGNOSTIC_ATTRIBUTES,
+                            hir_id,
+                            item.span(),
+                            IgnoredDiagnosticOption {
+                                option_name: "message",
+                                span: item.span(),
+                                prev_span: message_span,
+                            },
+                        );
+                    }
+                    message = Some(item.span());
+                } else if item.has_name(sym::label) {
+                    if let Some(label_span) = label {
+                        self.tcx.emit_node_span_lint(
+                            MALFORMED_DIAGNOSTIC_ATTRIBUTES,
+                            hir_id,
+                            item.span(),
+                            IgnoredDiagnosticOption {
+                                option_name: "label",
+                                span: item.span(),
+                                prev_span: label_span,
+                            },
+                        );
+                    }
+                    label = Some(item.span());
+                } else if item.has_name(sym::note) {
+                    // accept any number of notes
+                } else {
+                    self.tcx.emit_node_span_lint(
+                        MALFORMED_DIAGNOSTIC_ATTRIBUTES,
+                        hir_id,
+                        item.span(),
+                        UnknownOptionForOnUnknownItemAttr {
+                            option_name: item.name().map(|s| s.to_string()).unwrap_or_default(),
+                            span: item.span(),
+                        },
+                    );
+                }
+            }
+        } else {
+            self.tcx.emit_node_span_lint(
+                MALFORMED_DIAGNOSTIC_ATTRIBUTES,
+                hir_id,
+                attr_span,
+                MalformedOnUnknownItemAttr { span: attr_span },
             );
         }
     }
