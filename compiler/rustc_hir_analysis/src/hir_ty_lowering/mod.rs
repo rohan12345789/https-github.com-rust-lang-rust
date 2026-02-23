@@ -2851,6 +2851,7 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
             if const_lit_matches_ty(tcx, &l.lit, l.ty, l.neg) {
                 tcx.at(expr.span)
                     .lit_to_const(l)
+                    .filter(|value| value.ty == l.ty)
                     .map(|value| ty::Const::new_value(tcx, value.valtree, value.ty))
             } else {
                 None
