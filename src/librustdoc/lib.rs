@@ -68,6 +68,7 @@ extern crate test;
 extern crate tikv_jemalloc_sys as _;
 
 use std::env::{self, VarError};
+use std::fs;
 use std::io::{self, IsTerminal};
 use std::path::Path;
 use std::process::ExitCode;
@@ -932,6 +933,9 @@ fn main_args(early_dcx: &mut EarlyDiagCtxt, at_args: &[String]) {
             }
 
             if render_opts.dep_info().is_some() {
+                if let Err(e) = fs::create_dir_all(&render_opts.output) {
+                    sess.dcx().fatal(format!("{output}: {e}", output = render_opts.output.display()));
+                }
                 rustc_interface::passes::write_dep_info(tcx);
             }
 
