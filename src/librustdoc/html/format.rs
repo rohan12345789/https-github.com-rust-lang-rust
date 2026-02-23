@@ -402,9 +402,9 @@ fn generate_macro_def_id_path(
     }
 
     let url = match cache.extern_locations[&def_id.krate] {
-        ExternalLocation::Remote(ref s) => {
+        ExternalLocation::Remote { ref url, .. } => {
             // `ExternalLocation::Remote` always end with a `/`.
-            format!("{s}{path}", path = fmt::from_fn(|f| path.iter().joined("/", f)))
+            format!("{url}{path}", path = fmt::from_fn(|f| path.iter().joined("/", f)))
         }
         ExternalLocation::Local => {
             // `root_path` always end with a `/`.
@@ -458,10 +458,10 @@ fn generate_item_def_id_path(
 
     let shortty = ItemType::from_def_id(def_id, tcx);
     let module_fqp = to_module_fqp(shortty, &fqp);
-    let mut is_remote = false;
+    let mut is_absolute = false;
 
-    let url_parts = url_parts(cx.cache(), def_id, module_fqp, &cx.current, &mut is_remote)?;
-    let mut url_parts = make_href(root_path, shortty, url_parts, &fqp, is_remote);
+    let url_parts = url_parts(cx.cache(), def_id, module_fqp, &cx.current, &mut is_absolute)?;
+    let mut url_parts = make_href(root_path, shortty, url_parts, &fqp, is_absolute);
     if def_id != original_def_id {
         let kind = ItemType::from_def_id(original_def_id, tcx);
         url_parts = format!("{url_parts}#{kind}.{}", tcx.item_name(original_def_id))
@@ -498,22 +498,21 @@ fn url_parts(
     def_id: DefId,
     module_fqp: &[Symbol],
     relative_to: &[Symbol],
-    is_remote: &mut bool,
+    is_absolute: &mut bool,
 ) -> Result<UrlPartsBuilder, HrefError> {
     match cache.extern_locations[&def_id.krate] {
-        ExternalLocation::Remote(ref s) => {
-            let is_abs = s.contains("://") || s.starts_with('/');
-            *is_remote = is_abs;
-            let s = s.trim_end_matches('/');
-            let mut builder = if is_abs {
-                UrlPartsBuilder::singleton(s)
+        ExternalLocation::Remote { ref url, is_absolute: abs } => {
+            *is_absolute = abs;
+            let url = url.trim_end_matches('/');
+            let mut builder = if abs {
+                UrlPartsBuilder::singleton(url)
             } else {
                 // Relative paths are authored to work from the crate root
                 // directory (depth 1). For deeper pages we need extra `../`
                 // segments so the link still resolves to the same target
                 let extra = relative_to.len().saturating_sub(1);
                 let mut b: UrlPartsBuilder = iter::repeat_n("..", extra).collect();
-                b.push(s);
+                b.push(url);
                 b
             };
             builder.extend(module_fqp.iter().copied());
@@ -529,9 +528,9 @@ fn make_href(
     shortty: ItemType,
     mut url_parts: UrlPartsBuilder,
     fqp: &[Symbol],
-    is_remote: bool,
+    is_absolute: bool,
 ) -> String {
-    if !is_remote && let Some(root_path) = root_path {
+    if !is_absolute && let Some(root_path) = root_path {
         let root = root_path.trim_end_matches('/');
         url_parts.push_front(root);
     }
@@ -594,7 +593,7 @@ pub(crate) fn href_with_root_path(
         }
     }
 
-    let mut is_remote = false;
+    let mut is_absolute = false;
     let (fqp, shortty, url_parts) = match cache.paths.get(&did) {
         Some(&(ref fqp, shortty)) => (fqp, shortty, {
             let module_fqp = to_module_fqp(shortty, fqp.as_slice());
@@ -608,7 +607,7 @@ pub(crate) fn href_with_root_path(
             let def_id_to_get = if root_path.is_some() { original_did } else { did };
             if let Some(&(ref fqp, shortty)) = cache.external_paths.get(&def_id_to_get) {
                 let module_fqp = to_module_fqp(shortty, fqp);
-                (fqp, shortty, url_parts(cache, did, module_fqp, relative_to, &mut is_remote)?)
+                (fqp, shortty, url_parts(cache, did, module_fqp, relative_to, &mut is_absolute)?)
             } else if matches!(def_kind, DefKind::Macro(_)) {
                 return generate_macro_def_id_path(did, cx, root_path);
             } else if did.is_local() {
@@ -619,7 +618,7 @@ pub(crate) fn href_with_root_path(
         }
     };
     Ok(HrefInfo {
-        url: make_href(root_path, shortty, url_parts, fqp, is_remote),
+        url: make_href(root_path, shortty, url_parts, fqp, is_absolute),
         kind: shortty,
         rust_path: fqp.clone(),
     })
@@ -773,10 +772,10 @@ fn primitive_link_fragment(
             }
             Some(&def_id) => {
                 let loc = match m.extern_locations[&def_id.krate] {
-                    ExternalLocation::Remote(ref s) => {
+                    ExternalLocation::Remote { ref url, .. } => {
                         let cname_sym = ExternalCrate { crate_num: def_id.krate }.name(cx.tcx());
                         let builder: UrlPartsBuilder =
-                            [s.as_str().trim_end_matches('/'), cname_sym.as_str()]
+                            [url.as_str().trim_end_matches('/'), cname_sym.as_str()]
                                 .into_iter()
                                 .collect();
                         Some(builder)

@@ -280,7 +280,7 @@ impl<'tcx> FormatRenderer<'tcx> for JsonRenderer<'tcx> {
                         types::ExternalCrate {
                             name: e.name(self.tcx).to_string(),
                             html_root_url: match external_location {
-                                ExternalLocation::Remote(s) => Some(s.clone()),
+                                ExternalLocation::Remote { url, .. } => Some(url.clone()),
                                 _ => None,
                             },
                             path: self
