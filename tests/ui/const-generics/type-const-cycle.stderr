@@ -1,0 +1,8 @@
+error: cycle detected when evaluating type-level constant
+  --> $DIR/type-const-cycle.rs:6:5
+   |
+LL |     type const C<const N: u32>: u32;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+

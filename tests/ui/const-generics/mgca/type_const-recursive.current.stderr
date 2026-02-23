@@ -1,5 +1,5 @@
 error[E0275]: overflow normalizing the unevaluated constant `A`
-  --> $DIR/type_const-recursive.rs:5:1
+  --> $DIR/type_const-recursive.rs:8:1
    |
 LL | type const A: u8 = A;
    | ^^^^^^^^^^^^^^^^

@@ -1,0 +1,8 @@
+error: cycle detected when evaluating type-level constant
+  --> $DIR/type_const-recursive.rs:8:1
+   |
+LL | type const A: u8 = A;
+   | ^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+
