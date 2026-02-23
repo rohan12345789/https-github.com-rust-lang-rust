@@ -1253,7 +1253,6 @@ impl<K, V, A: Allocator + Clone> BTreeMap<K, V, A> {
     /// Similar to [`insert`], though, the key is not overwritten,
     /// which matters for types that can be `==` without being identical.
     ///
-    ///
     /// [`insert`]: BTreeMap::insert
     /// [`append`]: BTreeMap::append
     ///
@@ -1311,19 +1310,19 @@ impl<K, V, A: Allocator + Clone> BTreeMap<K, V, A> {
         let mut self_cursor = self.lower_bound_mut(Bound::Included(&first_other_key));
 
         if let Some((self_key, _)) = self_cursor.peek_next() {
-            match K::cmp(&first_other_key, self_key) {
+            match K::cmp(self_key, &first_other_key) {
                 Ordering::Equal => {
                     self_cursor.with_next(|self_key, self_val| {
                         conflict(self_key, self_val, first_other_val)
                     });
                 }
-                Ordering::Less =>
+                Ordering::Greater =>
                 // SAFETY: we know our other_key's ordering is less than self_key,
                 // so inserting before will guarantee sorted order
                 unsafe {
                     self_cursor.insert_before_unchecked(first_other_key, first_other_val);
                 },
-                Ordering::Greater => {
+                Ordering::Less => {
                     unreachable!("Cursor's peek_next should return None.");
                 }
             }
@@ -1338,22 +1337,22 @@ impl<K, V, A: Allocator + Clone> BTreeMap<K, V, A> {
         for (other_key, other_val) in other_iter {
             loop {
                 if let Some((self_key, _)) = self_cursor.peek_next() {
-                    match K::cmp(&other_key, self_key) {
+                    match K::cmp(self_key, &other_key) {
                         Ordering::Equal => {
                             self_cursor.with_next(|self_key, self_val| {
                                 conflict(self_key, self_val, other_val)
                             });
                             break;
                         }
-                        Ordering::Less => {
-                            // SAFETY: we know our other_key's ordering is less than self_key,
+                        Ordering::Greater => {
+                            // SAFETY: we know our self_key's ordering is greater than other_key,
                             // so inserting before will guarantee sorted order
                             unsafe {
                                 self_cursor.insert_before_unchecked(other_key, other_val);
                             }
                             break;
                         }
-                        Ordering::Greater => {
+                        Ordering::Less => {
                             // FIXME: instead of doing a linear search here,
                             // this can be optimized to search the tree by starting
                             // from self_cursor and going towards the root and then
@@ -1363,6 +1362,11 @@ impl<K, V, A: Allocator + Clone> BTreeMap<K, V, A> {
                         }
                     }
                 } else {
+                    // FIXME: If we get here, that means all of other's keys are greater than
+                    // self's keys. For performance, this should really do a bulk insertion of items
+                    // from other_iter into the end of self `BTreeMap`. Maybe this should be
+                    // a method for Cursor*?
+
                     // SAFETY: reaching here means our cursor is at the end
                     // self BTreeMap so we just insert other_key here
                     unsafe {
