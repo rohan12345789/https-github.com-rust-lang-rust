@@ -2,8 +2,10 @@
 //@ pretty-mode:hir
 //@ pp-exact:delegation-inline-attribute.pp
 
-#![allow(incomplete_features)]
 #![feature(fn_delegation)]
+#![attr = LintAttribute {kind: Allow,
+sub_attrs: [LintAttribute {lint_instances: [LintInstance {lint_name: "incomplete_features",
+lint_index: 0, kind: NoTool}], attr_style: Inner, attr_index: 0}]}]
 extern crate std;
 #[attr = PreludeImport]
 use ::std::prelude::rust_2015::*;

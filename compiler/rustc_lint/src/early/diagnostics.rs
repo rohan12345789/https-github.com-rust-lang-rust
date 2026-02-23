@@ -446,5 +446,25 @@ pub fn decorate_attribute_lint(
         &AttributeLintKind::ExpectedNoArgs => lints::ExpectedNoArgs.decorate_lint(diag),
 
         &AttributeLintKind::ExpectedNameValue => lints::ExpectedNameValue.decorate_lint(diag),
+
+        &AttributeLintKind::RenamedLint { name, replace, suggestion } => lints::RenamedLint {
+            name,
+            replace,
+            suggestion: lints::RenamedLintSuggestion::WithSpan { suggestion, replace },
+        }
+        .decorate_lint(diag),
+        &AttributeLintKind::DeprecatedLintName { name, suggestion, replace } => {
+            lints::DeprecatedLintName { name, suggestion, replace }.decorate_lint(diag)
+        }
+        &AttributeLintKind::RemovedLint { name, ref reason } => {
+            lints::RemovedLint { name, reason }.decorate_lint(diag)
+        }
+        &AttributeLintKind::UnknownLint { name, span, suggestion } => lints::UnknownLint {
+            name,
+            suggestion: suggestion.map(|(replace, from_rustc)| {
+                lints::UnknownLintSuggestion::WithSpan { suggestion: span, replace, from_rustc }
+            }),
+        }
+        .decorate_lint(diag),
     }
 }

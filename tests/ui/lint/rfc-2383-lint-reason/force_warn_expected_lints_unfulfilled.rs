@@ -1,6 +1,7 @@
 //@ compile-flags: --force-warn while_true
 //@ compile-flags: --force-warn unused_variables
 //@ compile-flags: --force-warn unused_mut
+//@ compile-flags: -Z deduplicate-diagnostics=yes
 //@ check-pass
 
 fn expect_early_pass_lint(terminate: bool) {

@@ -300,6 +300,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
                     DUMMY_NODE_ID,
                     Some(self.tcx.features()),
                     ShouldEmit::Nothing,
+                    self.tcx.registered_tools(()).to_owned(),
                 ));
             }
         }

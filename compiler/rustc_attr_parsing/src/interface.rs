@@ -8,6 +8,7 @@ use rustc_feature::{AttributeTemplate, Features};
 use rustc_hir::attrs::AttributeKind;
 use rustc_hir::lints::AttributeLintKind;
 use rustc_hir::{AttrArgs, AttrItem, AttrPath, Attribute, HashIgnoredAttrId, Target};
+use rustc_middle::ty::RegisteredTools;
 use rustc_session::Session;
 use rustc_session::lint::{BuiltinLintDiag, LintId};
 use rustc_span::{DUMMY_SP, Span, Symbol, sym};
@@ -21,7 +22,7 @@ use crate::{Early, Late, OmitDoc, ShouldEmit};
 /// Context created once, for example as part of the ast lowering
 /// context, through which all attributes can be lowered.
 pub struct AttributeParser<'sess, S: Stage = Late> {
-    pub(crate) tools: Vec<Symbol>,
+    pub(crate) tools: RegisteredTools,
     pub(crate) features: Option<&'sess Features>,
     pub(crate) sess: &'sess Session,
     pub(crate) stage: S,
@@ -47,6 +48,8 @@ impl<'sess> AttributeParser<'sess, Early> {
     /// No diagnostics will be emitted when parsing limited. Lints are not emitted at all, while
     /// errors will be emitted as a delayed bugs. in other words, we *expect* attributes parsed
     /// with `parse_limited` to be reparsed later during ast lowering where we *do* emit the errors
+    ///
+    /// Due to this function not taking in RegisteredTools, *do not* use this for parsing any lint attributes
     pub fn parse_limited(
         sess: &'sess Session,
         attrs: &[ast::Attribute],
@@ -68,6 +71,8 @@ impl<'sess> AttributeParser<'sess, Early> {
 
     /// This does the same as `parse_limited`, except it has a `should_emit` parameter which allows it to emit errors.
     /// Usually you want `parse_limited`, which emits no errors.
+    ///
+    /// Due to this function not taking in RegisteredTools, *do not* use this for parsing any lint attributes
     pub fn parse_limited_should_emit(
         sess: &'sess Session,
         attrs: &[ast::Attribute],
@@ -86,6 +91,7 @@ impl<'sess> AttributeParser<'sess, Early> {
             target_node_id,
             features,
             should_emit,
+            RegisteredTools::default(),
         );
         assert!(parsed.len() <= 1);
         parsed.pop()
@@ -107,9 +113,9 @@ impl<'sess> AttributeParser<'sess, Early> {
         target_node_id: NodeId,
         features: Option<&'sess Features>,
         emit_errors: ShouldEmit,
+        tools: RegisteredTools,
     ) -> Vec<Attribute> {
-        let mut p =
-            Self { features, tools: Vec::new(), parse_only, sess, stage: Early { emit_errors } };
+        let mut p = Self { features, tools, parse_only, sess, stage: Early { emit_errors } };
         p.parse_attribute_list(
             attrs,
             target_span,
@@ -124,6 +130,33 @@ impl<'sess> AttributeParser<'sess, Early> {
                     BuiltinLintDiag::AttributeLint(kind),
                 )
             },
+        )
+    }
+
+    /// This method provides the same functionality as [`parse_limited_all`](Self::parse_limited_all) except filtered,
+    /// making sure that only allow-listed symbols are parsed
+    pub fn parse_limited_all_filtered(
+        sess: &'sess Session,
+        mut attrs: Vec<ast::Attribute>,
+        filter: &[Symbol],
+        target: Target,
+        target_span: Span,
+        target_node_id: NodeId,
+        features: Option<&'sess Features>,
+        emit_errors: ShouldEmit,
+        tools: RegisteredTools,
+    ) -> Vec<Attribute> {
+        attrs.retain(|attr| attr.has_any_name(filter));
+        Self::parse_limited_all(
+            sess,
+            &attrs,
+            None,
+            target,
+            target_span,
+            target_node_id,
+            features,
+            emit_errors,
+            tools,
         )
     }
 
@@ -193,7 +226,7 @@ impl<'sess> AttributeParser<'sess, Early> {
     ) -> T {
         let mut parser = Self {
             features,
-            tools: Vec::new(),
+            tools: RegisteredTools::default(),
             parse_only: None,
             sess,
             stage: Early { emit_errors },
@@ -209,6 +242,7 @@ impl<'sess> AttributeParser<'sess, Early> {
         if let Some(safety) = attr_safety {
             parser.check_attribute_safety(&attr_path, inner_span, safety, &mut emit_lint)
         }
+        let attr_id = sess.psess.attr_id_generator.mk_attr_id();
         let mut cx: AcceptContext<'_, 'sess, Early> = AcceptContext {
             shared: SharedContext {
                 cx: &mut parser,
@@ -222,6 +256,7 @@ impl<'sess> AttributeParser<'sess, Early> {
             parsed_description,
             template,
             attr_path,
+            attr_id,
         };
         parse_fn(&mut cx, args)
     }
@@ -231,7 +266,7 @@ impl<'sess, S: Stage> AttributeParser<'sess, S> {
     pub fn new(
         sess: &'sess Session,
         features: &'sess Features,
-        tools: Vec<Symbol>,
+        tools: RegisteredTools,
         stage: S,
     ) -> Self {
         Self { features: Some(features), tools, parse_only: None, sess, stage }
@@ -381,6 +416,7 @@ impl<'sess, S: Stage> AttributeParser<'sess, S> {
                             parsed_description: ParsedDescription::Attribute,
                             template: &accept.template,
                             attr_path: attr_path.clone(),
+                            attr_id: attr.id,
                         };
 
                         (accept.accept_fn)(&mut cx, &args);
