@@ -115,6 +115,13 @@ pub struct IgnoringOutDir;
 pub struct MultipleOutputTypesToStdout;
 
 #[derive(Diagnostic)]
+#[diag("packedstack with backchain needs softfloat")]
+#[note(
+    "enabling both `-Zpacked-stack` and the `backchain` target feature is incompatible with the default s390x ABI. Switch to s390x-unknown-none-softfloat if you need both attributes"
+)]
+pub struct PackedStackBackchainNeedsSoftfloat;
+
+#[derive(Diagnostic)]
 #[diag(
     "target feature `{$feature}` must be {$enabled} to ensure that the ABI of the current target can be implemented correctly"
 )]
