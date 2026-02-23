@@ -102,12 +102,10 @@ impl<T: Parse> Parse for List<T> {
 }
 
 struct Desc {
-    modifier: Ident,
     expr_list: Punctuated<Expr, Token![,]>,
 }
 
 struct CacheOnDiskIf {
-    modifier: Ident,
     block: Block,
 }
 
@@ -116,37 +114,37 @@ struct QueryModifiers {
     desc: Desc,
 
     /// Use this type for the in-memory cache.
-    arena_cache: Option<Ident>,
+    arena_cache: bool,
 
     /// Cache the query to disk if the `Block` returns true.
     cache_on_disk_if: Option<CacheOnDiskIf>,
 
     /// A cycle error for this query aborting the compilation with a fatal error.
-    cycle_fatal: Option<Ident>,
+    cycle_fatal: bool,
 
     /// A cycle error results in a delay_bug call
-    cycle_delay_bug: Option<Ident>,
+    cycle_delay_bug: bool,
 
     /// A cycle error results in a stashed cycle error that can be unstashed and canceled later
-    cycle_stash: Option<Ident>,
+    cycle_stash: bool,
 
     /// Don't hash the result, instead just mark a query red if it runs
-    no_hash: Option<Ident>,
+    no_hash: bool,
 
     /// Generate a dep node based on the dependencies of the query
-    anon: Option<Ident>,
+    anon: bool,
 
     /// Always evaluate the query, ignoring its dependencies
-    eval_always: Option<Ident>,
+    eval_always: bool,
 
     /// Whether the query has a call depth limit
-    depth_limit: Option<Ident>,
+    depth_limit: bool,
 
     /// Use a separate query provider for local and extern crates
-    separate_provide_extern: Option<Ident>,
+    separate_provide_extern: bool,
 
     /// Generate a `feed` method to set the query's value from another query.
-    feedable: Option<Ident>,
+    feedable: bool,
 
     /// When this query is called via `tcx.ensure_ok()`, it returns
     /// `Result<(), ErrorGuaranteed>` instead of `()`. If the query needs to
@@ -158,23 +156,23 @@ struct QueryModifiers {
     ///
     /// Can only be applied to queries with a return value of
     /// `Result<_, ErrorGuaranteed>`.
-    return_result_from_ensure_ok: Option<Ident>,
+    return_result_from_ensure_ok: bool,
 }
 
 fn parse_query_modifiers(input: ParseStream<'_>) -> Result<QueryModifiers> {
-    let mut arena_cache = None;
+    let mut arena_cache = false;
     let mut cache_on_disk_if = None;
     let mut desc = None;
-    let mut cycle_fatal = None;
-    let mut cycle_delay_bug = None;
-    let mut cycle_stash = None;
-    let mut no_hash = None;
-    let mut anon = None;
-    let mut eval_always = None;
-    let mut depth_limit = None;
-    let mut separate_provide_extern = None;
-    let mut feedable = None;
-    let mut return_result_from_ensure_ok = None;
+    let mut cycle_fatal = false;
+    let mut cycle_delay_bug = false;
+    let mut cycle_stash = false;
+    let mut no_hash = false;
+    let mut anon = false;
+    let mut eval_always = false;
+    let mut depth_limit = false;
+    let mut separate_provide_extern = false;
+    let mut feedable = false;
+    let mut return_result_from_ensure_ok = false;
 
     while !input.is_empty() {
         let modifier: Ident = input.parse()?;
@@ -188,40 +186,49 @@ fn parse_query_modifiers(input: ParseStream<'_>) -> Result<QueryModifiers> {
             };
         }
 
+        macro_rules! try_set {
+            ($name:ident) => {
+                if $name {
+                    return Err(Error::new(modifier.span(), "duplicate modifier"));
+                }
+                $name = true;
+            };
+        }
+
         if modifier == "desc" {
             // Parse a description modifier like:
             // `desc { "foo {}", tcx.item_path(key) }`
             let attr_content;
             braced!(attr_content in input);
             let expr_list = attr_content.parse_terminated(Expr::parse, Token![,])?;
-            try_insert!(desc = Desc { modifier, expr_list });
+            try_insert!(desc = Desc { expr_list });
         } else if modifier == "cache_on_disk_if" {
             // Parse a cache-on-disk modifier like:
             // `cache_on_disk_if { tcx.is_typeck_child(key.to_def_id()) }`
             let block = input.parse()?;
-            try_insert!(cache_on_disk_if = CacheOnDiskIf { modifier, block });
+            try_insert!(cache_on_disk_if = CacheOnDiskIf { block });
         } else if modifier == "arena_cache" {
-            try_insert!(arena_cache = modifier);
+            try_set!(arena_cache);
         } else if modifier == "cycle_fatal" {
-            try_insert!(cycle_fatal = modifier);
+            try_set!(cycle_fatal);
         } else if modifier == "cycle_delay_bug" {
-            try_insert!(cycle_delay_bug = modifier);
+            try_set!(cycle_delay_bug);
         } else if modifier == "cycle_stash" {
-            try_insert!(cycle_stash = modifier);
+            try_set!(cycle_stash);
         } else if modifier == "no_hash" {
-            try_insert!(no_hash = modifier);
+            try_set!(no_hash);
         } else if modifier == "anon" {
-            try_insert!(anon = modifier);
+            try_set!(anon);
         } else if modifier == "eval_always" {
-            try_insert!(eval_always = modifier);
+            try_set!(eval_always);
         } else if modifier == "depth_limit" {
-            try_insert!(depth_limit = modifier);
+            try_set!(depth_limit);
         } else if modifier == "separate_provide_extern" {
-            try_insert!(separate_provide_extern = modifier);
+            try_set!(separate_provide_extern);
         } else if modifier == "feedable" {
-            try_insert!(feedable = modifier);
+            try_set!(feedable);
         } else if modifier == "return_result_from_ensure_ok" {
-            try_insert!(return_result_from_ensure_ok = modifier);
+            try_set!(return_result_from_ensure_ok);
         } else {
             return Err(Error::new(modifier.span(), "unknown query modifier"));
         }
@@ -327,23 +334,22 @@ fn add_to_analyzer_stream(query: &Query, analyzer_stream: &mut proc_macro2::Toke
 
     let mut modifiers_stream = quote! {};
 
-    let name = &modifiers.desc.modifier;
     modifiers_stream.extend(quote! {
-        crate::query::modifiers::#name;
+        crate::query::modifiers::desc;
     });
 
-    if let Some(CacheOnDiskIf { modifier, .. }) = &modifiers.cache_on_disk_if {
+    if modifiers.cache_on_disk_if.is_some() {
         modifiers_stream.extend(quote! {
-            crate::query::modifiers::#modifier;
+            crate::query::modifiers::cache_on_disk_if;
         });
     }
 
     macro_rules! doc_link {
         ( $( $modifier:ident ),+ $(,)? ) => {
             $(
-                if let Some(name) = &modifiers.$modifier {
+                if modifiers.$modifier {
                     modifiers_stream.extend(quote! {
-                        crate::query::modifiers::#name;
+                        crate::query::modifiers::$modifier;
                     });
                 }
             )+
@@ -426,9 +432,11 @@ pub(super) fn rustc_queries(input: TokenStream) -> TokenStream {
 
         macro_rules! passthrough {
             ( $( $modifier:ident ),+ $(,)? ) => {
-                $( if let Some($modifier) = &modifiers.$modifier {
-                    modifiers_out.push(quote! { (#$modifier) });
-                }; )+
+                $(
+                    if modifiers.$modifier {
+                        modifiers_out.push(quote! { ($modifier) });
+                    };
+                )+
             }
         }
 
@@ -469,15 +477,11 @@ pub(super) fn rustc_queries(input: TokenStream) -> TokenStream {
             fn #name(#key_ty) #return_ty,
         });
 
-        if let Some(feedable) = &modifiers.feedable {
+        if modifiers.feedable {
+            assert!(!modifiers.anon, span, "Query {name} cannot be both `feedable` and `anon`.");
             assert!(
-                modifiers.anon.is_none(),
-                feedable.span(),
-                "Query {name} cannot be both `feedable` and `anon`."
-            );
-            assert!(
-                modifiers.eval_always.is_none(),
-                feedable.span(),
+                !modifiers.eval_always,
+                span,
                 "Query {name} cannot be both `feedable` and `eval_always`."
             );
             feedable_queries.extend(quote! {
