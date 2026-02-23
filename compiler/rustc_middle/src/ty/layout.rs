@@ -1023,19 +1023,8 @@ where
         let typing_env = cx.typing_env();
 
         let pointee_info = match *this.ty.kind() {
-            ty::RawPtr(p_ty, _) if offset.bytes() == 0 => {
-                tcx.layout_of(typing_env.as_query_input(p_ty)).ok().map(|layout| PointeeInfo {
-                    size: layout.size,
-                    align: layout.align.abi,
-                    safe: None,
-                })
-            }
-            ty::FnPtr(..) if offset.bytes() == 0 => {
-                tcx.layout_of(typing_env.as_query_input(this.ty)).ok().map(|layout| PointeeInfo {
-                    size: layout.size,
-                    align: layout.align.abi,
-                    safe: None,
-                })
+            ty::RawPtr(_, _) | ty::FnPtr(..) if offset.bytes() == 0 => {
+                Some(PointeeInfo { size: Size::ZERO, align: None, safe: None })
             }
             ty::Ref(_, ty, mt) if offset.bytes() == 0 => {
                 // Use conservative pointer kind if not optimizing. This saves us the
@@ -1055,8 +1044,22 @@ where
 
                 tcx.layout_of(typing_env.as_query_input(ty)).ok().map(|layout| PointeeInfo {
                     size: layout.size,
-                    align: layout.align.abi,
+                    align: Some(layout.align.abi),
                     safe: Some(kind),
+                })
+            }
+
+            ty::Adt(adt_def, ..) if adt_def.is_maybe_dangling() => {
+                Self::ty_and_layout_pointee_info_at(this.field(cx, 0), cx, offset).map(|info| {
+                    PointeeInfo {
+                        // Downgrade references to pointers (in llvm this strips noalias)
+                        safe: None,
+                        // Make sure we don't assert dereferenceability of the pointer.
+                        // That is also implied by `safe: None`, but set this explicitly to be sure.
+                        size: Size::ZERO,
+                        // Keep the alignment info
+                        align: info.align,
+                    }
                 })
             }
 
@@ -1098,7 +1101,7 @@ where
                         }
                     }
                     Variants::Multiple { .. } => None,
-                    _ => Some(this),
+                    Variants::Empty | Variants::Single { .. } => Some(this),
                 };
 
                 if let Some(variant) = data_variant

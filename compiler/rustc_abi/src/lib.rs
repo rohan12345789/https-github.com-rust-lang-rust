@@ -2150,8 +2150,8 @@ pub enum PointerKind {
 /// that must always be okay.
 #[derive(Copy, Clone, Debug)]
 pub struct PointeeInfo {
-    /// If this is `None`, then this is a raw pointer, so size and alignment are not guaranteed to
-    /// be reliable.
+    /// If this is `None`, then this is a raw pointer, so size is not guaranteed to be reliable.
+    /// Note that the alignment might still be accurate, if provided.
     pub safe: Option<PointerKind>,
     /// If `safe` is `Some`, then the pointer is either null or dereferenceable for this many bytes.
     /// On a function argument, "dereferenceable" here means "dereferenceable for the entire duration
@@ -2159,8 +2159,8 @@ pub struct PointeeInfo {
     /// while this function is still running.
     /// The size can be zero if the pointer is not dereferenceable.
     pub size: Size,
-    /// If `safe` is `Some`, then the pointer is aligned as indicated.
-    pub align: Align,
+    /// If `Some`, then the pointer is aligned as indicated.
+    pub align: Option<Align>,
 }
 
 impl<FieldIdx: Idx, VariantIdx: Idx> LayoutData<FieldIdx, VariantIdx> {

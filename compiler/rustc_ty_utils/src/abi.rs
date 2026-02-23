@@ -315,10 +315,12 @@ fn arg_attrs_for_rust_scalar<'tcx>(
         } else {
             None
         };
-        if let Some(kind) = kind {
-            attrs.pointee_align =
-                Some(pointee.align.min(cx.tcx().sess.target.max_reliable_alignment()));
 
+        if let Some(align) = pointee.align {
+            attrs.pointee_align = Some(align.min(cx.tcx().sess.target.max_reliable_alignment()));
+        }
+
+        if let Some(kind) = kind {
             attrs.pointee_size = match kind {
                 // LLVM dereferenceable attribute has unclear semantics on the return type,
                 // they seem to be "dereferenceable until the end of the program", which is
