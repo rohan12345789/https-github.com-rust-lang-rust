@@ -3,7 +3,7 @@ use rustc_ast::visit::AssocCtxt;
 use rustc_ast::*;
 use rustc_errors::{E0570, ErrorGuaranteed, struct_span_code_err};
 use rustc_hir::attrs::{AttributeKind, EiiImplResolution};
-use rustc_hir::def::{DefKind, PerNS, Res};
+use rustc_hir::def::{CtorKind, DefKind, PerNS, Res};
 use rustc_hir::def_id::{CRATE_DEF_ID, LocalDefId};
 use rustc_hir::{
     self as hir, HirId, ImplItemImplKind, LifetimeSource, PredicateOrigin, Target, find_attr,
@@ -140,11 +140,26 @@ impl<'hir> LoweringContext<'_, 'hir> {
         name: Ident,
         EiiDecl { foreign_item, impl_unsafe }: &EiiDecl,
     ) -> Option<hir::attrs::EiiDecl> {
-        self.lower_path_simple_eii(id, foreign_item).map(|did| hir::attrs::EiiDecl {
+        self.lower_eii_decl_target(id, foreign_item).map(|did| hir::attrs::EiiDecl {
             foreign_item: did,
             impl_unsafe: *impl_unsafe,
             name,
         })
+    }
+
+    fn lower_eii_decl_target(&mut self, id: NodeId, path: &Path) -> Option<DefId> {
+        let res = self.resolver.get_partial_res(id)?;
+        let full = res.expect_full_res();
+
+        let Res::Def(DefKind::Fn | DefKind::AssocFn | DefKind::Ctor(_, CtorKind::Fn), did) = full
+        else {
+            // EII declarations must always point at a function-like item.
+            self.dcx()
+                .span_err(path.span, "externally implementable items must refer to a function");
+            return None;
+        };
+
+        Some(did)
     }
 
     fn lower_eii_impl(
