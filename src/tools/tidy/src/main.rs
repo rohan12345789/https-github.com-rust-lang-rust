@@ -40,10 +40,11 @@ fn main() {
 
     let verbose = parsed_args.verbose;
     let bless = parsed_args.bless;
+    let ci = parsed_args.ci;
     let extra_checks = parsed_args.extra_checks;
     let pos_args = parsed_args.pos_args;
 
-    let tidy_ctx = TidyCtx::new(&root_path, verbose, TidyFlags::new(bless));
+    let tidy_ctx = TidyCtx::new(&root_path, verbose, TidyFlags::new(bless, ci));
     let ci_info = CiInfo::new(tidy_ctx.clone());
 
     let drain_handles = |handles: &mut VecDeque<ScopedJoinHandle<'_, ()>>| {
@@ -89,8 +90,8 @@ fn main() {
         check!(target_specific_tests, &tests_path);
 
         // Checks that are done on the cargo workspace.
-        check!(deps, &root_path, &cargo);
-        check!(extdeps, &root_path);
+        check!(deps, &root_path, &cargo, &ci_info);
+        check!(extdeps, &root_path, &ci_info);
 
         // Checks over tests.
         check!(tests_placement, &root_path);
