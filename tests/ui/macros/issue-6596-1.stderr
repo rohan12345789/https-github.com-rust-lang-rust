@@ -2,7 +2,10 @@ error: expected expression, found `$`
   --> $DIR/issue-6596-1.rs:3:9
    |
 LL |         $nonexistent
-   |         ^^^^^^^^^^^^ expected expression
+   |         ^-----------
+   |         ||
+   |         |this could be a typo, there is no macro argument with similar name, available macro arguments are: $inp
+   |         expected expression
 ...
 LL |     e!(foo);
    |     ------- in this macro invocation
