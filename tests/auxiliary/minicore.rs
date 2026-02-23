@@ -318,3 +318,30 @@ pub enum SimdAlign {
 }
 
 impl ConstParamTy_ for SimdAlign {}
+
+#[lang = "va_arg_safe"]
+pub unsafe trait VaArgSafe {}
+
+crate::cfg_select! {
+    any(target_arch = "avr", target_arch = "msp430") => {
+        unsafe impl VaArgSafe for i16 {}
+        unsafe impl VaArgSafe for u16 {}
+
+        unsafe impl VaArgSafe for f32 {}
+    }
+    _ => {
+    }
+}
+
+unsafe impl VaArgSafe for i32 {}
+unsafe impl VaArgSafe for i64 {}
+unsafe impl VaArgSafe for isize {}
+
+unsafe impl VaArgSafe for u32 {}
+unsafe impl VaArgSafe for u64 {}
+unsafe impl VaArgSafe for usize {}
+
+unsafe impl VaArgSafe for f64 {}
+
+unsafe impl<T> VaArgSafe for *mut T {}
+unsafe impl<T> VaArgSafe for *const T {}
